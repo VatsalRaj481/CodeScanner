@@ -136,6 +136,9 @@ public class KnowledgeBaseService {
         requestBody.put("model", "models/" + model);
         requestBody.put("content", contentMap);
 
+        String maskedUrl = url.replaceAll("key=[^&]+", "key=" + (apiKey != null && apiKey.length() > 8 ? apiKey.substring(0, 6) + "..." + apiKey.substring(apiKey.length() - 4) : "***"));
+        System.out.println("[API CALL] [embedContent] Model: " + model + " | URL: " + maskedUrl);
+
         String rawResponse;
         try {
             rawResponse = webClient.post()

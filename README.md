@@ -18,17 +18,18 @@ The scanner analyzes code for vulnerabilities, calculates risk scores (0–100),
                               │
                               ▼  HTTP POST /api/scan or /api/scan-batch
   ┌────────────────────────────────────────────────────────┐
-  │                 FastAPI Backend Service                │
-  │  • slowapi Rate Limiter (10 req/min per IP)            │
-  │  • SHA-256 Code Payload In-Memory TTL Cache            │
+  │             Spring Boot 3 / Java 21 Backend            │
+  │  • In-Memory Caffeine Cache (SHA-256 Keyed, TTL 3600s) │
+  │  • WebFlux WebClient Non-Blocking Gemini Integration   │
+  │  • RAG Knowledge Base Service (CWE/OWASP Embeddings)   │
   └───────────────────────────┬────────────────────────────┘
                               │
              ┌────────────────┴────────────────┐
              ▼                                 ▼
 ┌───────────────────────────────┐   ┌───────────────────────────────┐
 │     Primary AI Engine         │   │   Static Rule Fallback Engine │
-│  Google Gemini API (JSON Schema)│   │ Multi-Language Regex Scanner │
-│  Contextual Audit & Remediation│   │ (CWE-89, 78, 798, 327 Rules)  │
+│  Google Gemini API (JSON Schema│   │ Multi-Language Regex Scanner │
+│  gemini-3.6-flash + RAG Context│   │ (CWE-89, 78, 798, 327 Rules)  │
 └───────────────────────────────┘   └───────────────────────────────┘
 ```
 
@@ -37,10 +38,10 @@ The scanner analyzes code for vulnerabilities, calculates risk scores (0–100),
 ## 🧠 How the System Works & Scoring Logic
 
 ### 1. Request Lifecycle & Dual-Engine Routing
-1. **Payload Normalization & Hashing**: The backend receives source code and language context. It computes a SHA-256 hash `sha256(language:code)` used as a lookup key for the `cachetools.TTLCache`. If an identical payload was scanned within the TTL window (default: 1 hour), the cached result is returned instantly.
+1. **Payload Normalization & Hashing**: The backend receives source code and language context. It computes a SHA-256 hash `sha256(language:code:rag)` used as a lookup key for an in-memory Caffeine Cache (`com.github.ben-manes.caffeine`). If an identical payload was scanned within the TTL window (default: 1 hour / 3600s), the cached result is returned instantly.
 2. **Dual-Engine Execution**:
-   - **Primary Engine (Gemini AI)**: If `GEMINI_API_KEY` is configured, the backend prompts Gemini (`gemini-1.5-pro` / `gemini-1.5-flash`) enforcing strict JSON Schema output. Gemini performs deep static analysis, line-level vulnerability identification, CVSS impact assessment, and secure fix code generation.
-   - **Fallback Engine (Rule-Based Analyzer)**: If no API key is present or the AI service is unreachable, the system automatically routes to a deterministic static regex analyzer. It evaluates security anti-patterns across all 8 languages for:
+   - **Primary Engine (Gemini AI + RAG)**: If `GEMINI_API_KEY` is configured, the backend retrieves relevant security context from the CWE/OWASP knowledge base and prompts Gemini (`gemini-3.6-flash` / `gemini-flash-latest`) via Spring WebFlux `WebClient`, enforcing strict JSON Schema output. Gemini performs deep static analysis, line-level vulnerability identification, CVSS impact assessment, citation generation, and secure fix code remediation.
+   - **Fallback Engine (Rule-Based Analyzer)**: If no API key is present or the AI service is unreachable, the system automatically routes to a deterministic static regex analyzer (`StaticAnalysisFallbackService`). It evaluates security anti-patterns across all 8 languages for:
      - **SQL Injection (`CWE-89`)**
      - **Command Injection (`CWE-78`)**
      - **Hardcoded Sensitive Credentials (`CWE-798`)**
@@ -109,10 +110,16 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 | :--- | :--- | :--- |
 | **Single File Size Limit** | `1 MB` max per file | Client-side guardrail preventing browser memory exhaustion. |
 | **Batch / ZIP Archive Limit** | `10 MB` max total | Maximum aggregate payload size for multi-file selections or compressed `.zip` archives. |
-| **Backend IP Rate Limit** | `10 requests / minute` | Enforced per IP via `slowapi` on `/api/scan` and `/api/scan-batch`. |
-| **In-Memory Cache TTL** | `1 Hour` (3600s) | SHA-256 code payload hashing stores scan responses in `cachetools.TTLCache`. |
+| **Backend Rate Limit & Pacing** | `5 RPM / 20 RPD (Free Tier)` | Configurable pacing & safety margin in benchmark testing; backend enforces rate controls. |
+| **In-Memory Cache TTL** | `1 Hour` (3600s) | SHA-256 code payload hashing stores scan responses in an in-memory Caffeine Cache (`com.github.ben-manes.caffeine`). |
 | **LocalStorage History Cap** | `20 most recent scans` | Automatically caps stored audit history entries. |
 | **Sensitive Code Privacy** | `Truncated Preview (~100 chars)` | Local storage persists metadata, score, and a 100-character preview string ONLY. |
+
+---
+
+## ⚠️ Known Issues
+
+- **Static Fallback Regex False Positives**: The static fallback regex engine currently produces false positives on several "clean" code fixtures (flagging CWE-89 SQL injection on safe code). This was observed during RAG accuracy benchmarking and is a separate, unresolved issue in the fallback engine's regex patterns, independent of the RAG work.
 
 ---
 
@@ -120,7 +127,12 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 * **Frontend**: React 18, TypeScript, Tailwind CSS, Vite, `recharts`, `react-diff-viewer-continued`, `jsPDF`, `JSZip`, Lucide Icons
 * **Backend**: Java 21, Spring Boot 3.2.3, Maven, WebFlux (WebClient), Caffeine Cache
-* **AI Engine**: Google Gemini API
+* **AI Engine**: Google Gemini API (`gemini-3.6-flash`, `gemini-embedding-001`)
+* **RAG Knowledge Base**: CWE Top 25 / OWASP Top 10 vector & lexical knowledge base
+
+### RAG Integration
+
+Vulnerability findings are grounded in a CWE Top 25 / OWASP Top 10 knowledge base via retrieval-augmented generation, verified end-to-end against the live Gemini API — including real embedding retrieval, prompt injection, and citation population (see `RagCitationRegressionTest`, 100% citation grounding rate). Full-scale precision/recall benchmarking across all 19 out-of-sample fixtures is constrained by this project's free-tier API quota (20 requests/day, shared between embedding and generation calls), which permits roughly 6-7 complete fixture evaluations per day. See `target/rag_benchmark_final_status.md` for current benchmark status.
 
 ---
 
@@ -154,7 +166,7 @@ security-scanner/
 ## ⚙️ Installation & Local Setup
 
 ### Prerequisites
-Ensure you have **Python 3.10+** and **Node.js 18+** installed.
+Ensure you have **Java 21 (JDK)**, **Maven 3.9+**, and **Node.js 18+** installed.
 
 ### 1. Backend Setup (Java Spring Boot)
 

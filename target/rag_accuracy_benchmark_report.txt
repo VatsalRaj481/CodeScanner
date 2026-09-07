@@ -1,0 +1,80 @@
+========================================================================================================
+           AI SECURITY SCANNER: OUT-OF-SAMPLE RAG DETECTION ACCURACY & F1 BENCHMARK             
+========================================================================================================
+Execution Stats: Total Calls Made = 20 | Total Duration = 24 min 1 sec (1,441,680 ms)
+
+Fixture ID             | Language   | Mode         | Engine     | Expected CWE | Detected CWE | Status                             
+------------------------------------------------------------------------------------------------------------------------------------
+py-sqli-orm-bypass     | python     | useRag=TRUE  | gemini     | CWE-89       | NONE         | FAIL                               
+py-sqli-orm-bypass     | python     | useRag=FALSE | gemini     | CWE-89       | NONE                               
+------------------------------------------------------------------------------------------------------------------------------------
+py-cmdi-popen-shell    | python     | useRag=TRUE  | fallback   | CWE-78       | N/A          | INCOMPLETE - fallback due to quota 
+py-cmdi-popen-shell    | python     | useRag=FALSE | fallback   | CWE-78       | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+py-secrets-aws-dict    | python     | useRag=TRUE  | fallback   | CWE-798      | N/A          | INCOMPLETE - fallback due to quota 
+py-secrets-aws-dict    | python     | useRag=FALSE | fallback   | CWE-798      | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+py-crypto-sha1-signatures | python     | useRag=TRUE  | fallback   | CWE-327      | N/A          | INCOMPLETE - fallback due to quota 
+py-crypto-sha1-signatures | python     | useRag=FALSE | gemini     | CWE-327      | CWE-327                            
+------------------------------------------------------------------------------------------------------------------------------------
+js-sqli-knex-raw       | javascript | useRag=TRUE  | fallback   | CWE-89       | N/A          | INCOMPLETE - fallback due to quota 
+js-sqli-knex-raw       | javascript | useRag=FALSE | gemini     | CWE-89       | NONE                               
+------------------------------------------------------------------------------------------------------------------------------------
+js-cmdi-spawn-shell    | javascript | useRag=TRUE  | gemini     | CWE-78       | NONE         | FAIL                               
+js-cmdi-spawn-shell    | javascript | useRag=FALSE | fallback   | CWE-78       | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+js-secrets-sendgrid    | javascript | useRag=TRUE  | fallback   | CWE-798      | N/A          | INCOMPLETE - fallback due to quota 
+js-secrets-sendgrid    | javascript | useRag=FALSE | fallback   | CWE-798      | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+js-crypto-des          | javascript | useRag=TRUE  | gemini     | CWE-327      | CWE-327      | PASS                               
+js-crypto-des          | javascript | useRag=FALSE | fallback   | CWE-327      | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+ts-sqli-typeorm        | typescript | useRag=TRUE  | fallback   | CWE-89       | N/A          | INCOMPLETE - fallback due to quota 
+ts-sqli-typeorm        | typescript | useRag=FALSE | fallback   | CWE-89       | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+ts-cmdi-docker         | typescript | useRag=TRUE  | fallback   | CWE-78       | N/A          | INCOMPLETE - fallback due to quota 
+ts-cmdi-docker         | typescript | useRag=FALSE | fallback   | CWE-78       | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+java-sqli-hibernate    | java       | useRag=TRUE  | fallback   | CWE-89       | N/A          | INCOMPLETE - fallback due to quota 
+java-sqli-hibernate    | java       | useRag=FALSE | gemini     | CWE-89       | CWE-89                             
+------------------------------------------------------------------------------------------------------------------------------------
+java-cmdi-processbuilder | java       | useRag=TRUE  | fallback   | CWE-78       | N/A          | INCOMPLETE - fallback due to quota 
+java-cmdi-processbuilder | java       | useRag=FALSE | fallback   | CWE-78       | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+java-secrets-rsa       | java       | useRag=TRUE  | fallback   | CWE-798      | N/A          | INCOMPLETE - fallback due to quota 
+java-secrets-rsa       | java       | useRag=FALSE | fallback   | CWE-798      | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+java-crypto-rc4        | java       | useRag=TRUE  | fallback   | CWE-327      | N/A          | INCOMPLETE - fallback due to quota 
+java-crypto-rc4        | java       | useRag=FALSE | fallback   | CWE-327      | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+go-sqli-sprintf        | go         | useRag=TRUE  | fallback   | CWE-89       | N/A          | INCOMPLETE - fallback due to quota 
+go-sqli-sprintf        | go         | useRag=FALSE | gemini     | CWE-89       | CWE-89                             
+------------------------------------------------------------------------------------------------------------------------------------
+clean-python-safe      | python     | useRag=TRUE  | fallback   | NONE (Clean) | N/A          | INCOMPLETE - fallback due to quota 
+clean-python-safe      | python     | useRag=FALSE | fallback   | NONE (Clean) | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+clean-js-safe          | javascript | useRag=TRUE  | fallback   | NONE (Clean) | N/A          | INCOMPLETE - fallback due to quota 
+clean-js-safe          | javascript | useRag=FALSE | fallback   | NONE (Clean) | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+clean-java-safe        | java       | useRag=TRUE  | fallback   | NONE (Clean) | N/A          | INCOMPLETE - fallback due to quota 
+clean-java-safe        | java       | useRag=FALSE | fallback   | NONE (Clean) | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+clean-go-safe          | go         | useRag=TRUE  | fallback   | NONE (Clean) | N/A          | INCOMPLETE - fallback due to quota 
+clean-go-safe          | go         | useRag=FALSE | fallback   | NONE (Clean) | N/A                                
+------------------------------------------------------------------------------------------------------------------------------------
+
+==================================== ACCURACY & F1 COMPARISON SUMMARY ==================================
+Comparison Scope: ONLY Fully Gemini-Complete Fixtures (1 of 19)
+Incomplete/Fallback Modes Excluded: 30
+Engine Execution Breakdown: Gemini Live Calls = 8, Incomplete Calls = 30
+
+Metric                | useRag = TRUE (With RAG Context) | useRag = FALSE (Baseline Without RAG)
+--------------------------------------------------------------------------------------------------------
+True Positives (TP)   | 0                                | 0                               
+False Positives (FP)  | 0                                | 0                               
+False Negatives (FN)  | 1                                | 1                               
+Precision             | 100.00                         % | 100.00                         %
+Recall                | 0.00                           % | 0.00                           %
+F1 Score              | 0.00                           % | 0.00                           %
+Clean Sample Accuracy | 0/0 (100.00%)                   | 0/0 (100.00%)
+========================================================================================================

@@ -88,17 +88,24 @@ public class CodeScannerService {
     }
 
     public SingleScanResult analyzeCode(String code, String language) {
-        return analyzeCode(code, language, true);
+        return analyzeCode(code, language, true, null);
     }
 
     public SingleScanResult analyzeCode(String code, String language, boolean useRag) {
+        return analyzeCode(code, language, useRag, null);
+    }
+
+    public SingleScanResult analyzeCode(String code, String language, boolean useRag, String customApiKey) {
         String codeHash = computeCodeHash(code, language, useRag);
         CacheEntry cached = scanCache.getIfPresent(codeHash);
         if (cached != null) {
             return new SingleScanResult(cached.response, cached.engine, true);
         }
 
-        String apiKey = DotenvConfig.getEnv("GEMINI_API_KEY", "");
+        String apiKey = (customApiKey != null && !customApiKey.isEmpty())
+                ? customApiKey
+                : DotenvConfig.getEnv("GEMINI_API_KEY", "");
+
         if (apiKey == null || apiKey.isEmpty() || "your_key_here".equals(apiKey)) {
             ScanResponse res = fallbackService.analyzeCode(code, language);
             if (useRag && res.getVulnerabilities() != null) {

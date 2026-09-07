@@ -201,6 +201,8 @@ public class GeminiScannerService {
         requestBody.put("generationConfig", genConfig);
 
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey;
+        String maskedUrl = url.replaceAll("key=[^&]+", "key=" + (apiKey != null && apiKey.length() > 8 ? apiKey.substring(0, 6) + "..." + apiKey.substring(apiKey.length() - 4) : "***"));
+        System.out.println("[API CALL] [generateContent] Model: " + modelName + " | URL: " + maskedUrl);
 
         String rawResponse;
         try {

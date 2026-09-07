@@ -1,0 +1,82 @@
+{
+  "totalFixtures" : 19,
+  "results" : {
+    "go-sqli-sprintf" : {
+      "id" : "go-sqli-sprintf",
+      "language" : "go",
+      "expectedCwes" : [ "CWE-89" ],
+      "ragDetected" : [ ],
+      "ragEngine" : null,
+      "noRagDetected" : [ "CWE-89" ],
+      "noRagEngine" : "gemini",
+      "ragPass" : false,
+      "noRagPass" : true
+    },
+    "py-sqli-orm-bypass" : {
+      "id" : "py-sqli-orm-bypass",
+      "language" : "python",
+      "expectedCwes" : [ "CWE-89" ],
+      "ragDetected" : [ ],
+      "ragEngine" : "gemini",
+      "noRagDetected" : [ ],
+      "noRagEngine" : "gemini",
+      "ragPass" : false,
+      "noRagPass" : false
+    },
+    "py-crypto-sha1-signatures" : {
+      "id" : "py-crypto-sha1-signatures",
+      "language" : "python",
+      "expectedCwes" : [ "CWE-327" ],
+      "ragDetected" : [ ],
+      "ragEngine" : null,
+      "noRagDetected" : [ "CWE-327" ],
+      "noRagEngine" : "gemini",
+      "ragPass" : false,
+      "noRagPass" : true
+    },
+    "js-sqli-knex-raw" : {
+      "id" : "js-sqli-knex-raw",
+      "language" : "javascript",
+      "expectedCwes" : [ "CWE-89" ],
+      "ragDetected" : [ ],
+      "ragEngine" : null,
+      "noRagDetected" : [ ],
+      "noRagEngine" : "gemini",
+      "ragPass" : false,
+      "noRagPass" : false
+    },
+    "js-cmdi-spawn-shell" : {
+      "id" : "js-cmdi-spawn-shell",
+      "language" : "javascript",
+      "expectedCwes" : [ "CWE-78" ],
+      "ragDetected" : [ ],
+      "ragEngine" : "gemini",
+      "noRagDetected" : [ ],
+      "noRagEngine" : null,
+      "ragPass" : false,
+      "noRagPass" : false
+    },
+    "js-crypto-des" : {
+      "id" : "js-crypto-des",
+      "language" : "javascript",
+      "expectedCwes" : [ "CWE-327" ],
+      "ragDetected" : [ "CWE-327" ],
+      "ragEngine" : "gemini",
+      "noRagDetected" : [ ],
+      "noRagEngine" : null,
+      "ragPass" : true,
+      "noRagPass" : false
+    },
+    "java-sqli-hibernate" : {
+      "id" : "java-sqli-hibernate",
+      "language" : "java",
+      "expectedCwes" : [ "CWE-89" ],
+      "ragDetected" : [ ],
+      "ragEngine" : null,
+      "noRagDetected" : [ "CWE-89" ],
+      "noRagEngine" : "gemini",
+      "ragPass" : false,
+      "noRagPass" : true
+    }
+  }
+}
