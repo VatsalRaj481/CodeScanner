@@ -43,6 +43,7 @@ public class RagAccuracyBenchmarkTest {
     private static final long MIN_CALL_SPACING_MS = 13000L;
     private static long lastCallEndTime = 0L;
     private static volatile boolean last429Detected = false;
+    private static final java.util.concurrent.atomic.AtomicInteger totalGeminiCalls = new java.util.concurrent.atomic.AtomicInteger(0);
 
     private static synchronized void enforceCallSpacing(String callType) {
         long now = System.currentTimeMillis();
@@ -66,6 +67,7 @@ public class RagAccuracyBenchmarkTest {
             String url = request.url().toString();
             boolean isGemini = url.contains("generativelanguage.googleapis.com");
             if (isGemini) {
+                totalGeminiCalls.incrementAndGet();
                 String callType = url.contains(":embedContent") ? "embedContent"
                         : url.contains(":generateContent") ? "generateContent"
                         : "gemini-api";
@@ -311,7 +313,6 @@ public class RagAccuracyBenchmarkTest {
         } catch (Exception ignored) {}
 
         long benchmarkStartTime = System.currentTimeMillis();
-        int callsMadeThisRun = 0;
         int geminiSuccessesThisRun = 0;
 
         System.out.println("========================================================================================================");
@@ -320,24 +321,57 @@ public class RagAccuracyBenchmarkTest {
 
         // Pre-flight check: 1 single generateContent call
         boolean preflightOk = checkPreflightQuota(benchmarkApiKey);
-        callsMadeThisRun++; // Preflight consumed 1 generateContent request
 
         if (!preflightOk) {
             long durationMs = System.currentTimeMillis() - benchmarkStartTime;
             System.err.println("\n[BENCHMARK STOPPED] Pre-flight check failed. 0 quota available right now.");
             System.out.println("========================================================================================================\n");
-            printConsoleSummary(progress, callsMadeThisRun, geminiSuccessesThisRun, callBudget, last429Detected, durationMs);
+            printConsoleSummary(progress, totalGeminiCalls.get(), geminiSuccessesThisRun, callBudget, last429Detected, durationMs);
             return;
         }
 
         int fullyCompletedBefore = countFullyGeminiComplete(progress);
-        System.out.printf("Total Fixtures: %d | Fully Gemini Complete: %d | Remaining: %d | Call Budget: %d calls%n",
-                fixtures.size(), fullyCompletedBefore, (fixtures.size() - fullyCompletedBefore), callBudget);
+        System.out.printf("Total Fixtures: %d | Fully Gemini Complete: %d | Remaining to 8 Target: %d | Call Budget: %d calls%n",
+                fixtures.size(), fullyCompletedBefore, Math.max(0, 8 - fullyCompletedBefore), callBudget);
         System.out.println("========================================================================================================\n");
 
         boolean quotaHalted = false;
 
-        for (AccuracyFixture fix : fixtures) {
+        // Build prioritized fixtures list:
+        // 1. Partial fixtures needing only FALSE (1 call)
+        // 2. Partial fixtures needing only TRUE (2 calls)
+        // 3. Target CWE-798 fixture: java-secrets-rsa (to reach 8 fully-complete fixtures)
+        // 4. Any other fixtures
+        List<AccuracyFixture> prioritizedFixtures = new ArrayList<>();
+        for (AccuracyFixture f : fixtures) {
+            FixtureEvaluationResult r = progress.results.get(f.id);
+            if (r != null && r.isRagGemini() && !r.isNoRagGemini()) {
+                prioritizedFixtures.add(f);
+            }
+        }
+        for (AccuracyFixture f : fixtures) {
+            FixtureEvaluationResult r = progress.results.get(f.id);
+            if (r != null && !r.isRagGemini() && r.isNoRagGemini()) {
+                prioritizedFixtures.add(f);
+            }
+        }
+        for (AccuracyFixture f : fixtures) {
+            if ("java-secrets-rsa".equals(f.id) && !prioritizedFixtures.contains(f)) {
+                prioritizedFixtures.add(f);
+            }
+        }
+        for (AccuracyFixture f : fixtures) {
+            if (!prioritizedFixtures.contains(f)) {
+                prioritizedFixtures.add(f);
+            }
+        }
+
+        for (AccuracyFixture fix : prioritizedFixtures) {
+            if (countFullyGeminiComplete(progress) >= 8) {
+                System.out.printf("\n[TARGET REACHED] Reached target of 8 fully-complete Gemini fixtures! Stopping benchmark.%n");
+                break;
+            }
+
             FixtureEvaluationResult res = progress.results.get(fix.id);
             if (res == null) {
                 res = new FixtureEvaluationResult();
@@ -348,14 +382,13 @@ public class RagAccuracyBenchmarkTest {
 
             // 1. Evaluate with useRag = true if not already completed with live Gemini
             if (!res.isRagGemini()) {
-                if (callsMadeThisRun >= callBudget) {
+                if (totalGeminiCalls.get() >= callBudget) {
                     System.out.printf("\nCall budget reached (%d/%d calls used). Pausing run. Progress saved.%n",
-                            callsMadeThisRun, callBudget);
+                            totalGeminiCalls.get(), callBudget);
                     break;
                 }
 
                 CodeScannerService.SingleScanResult ragResult = codeScannerService.analyzeCode(fix.code, fix.language, true, benchmarkApiKey);
-                callsMadeThisRun++;
 
                 if ("gemini".equals(ragResult.engine)) {
                     res.ragEngine = "gemini";
@@ -364,9 +397,9 @@ public class RagAccuracyBenchmarkTest {
                     geminiSuccessesThisRun++;
                     progress.results.put(fix.id, res);
                     saveProgress(progress);
-                    System.out.printf("[%d/%d] %s (useRag=TRUE) -> LIVE GEMINI [%s] | Calls: %d/%d%n",
-                            countFullyGeminiComplete(progress), fixtures.size(), fix.id,
-                            res.ragPass ? "PASS" : "FAIL", callsMadeThisRun, callBudget);
+                    System.out.printf("[%d/8 Target] %s (useRag=TRUE) -> LIVE GEMINI [%s] | Total Calls: %d/%d%n",
+                            countFullyGeminiComplete(progress), fix.id,
+                            res.ragPass ? "PASS" : "FAIL", totalGeminiCalls.get(), callBudget);
                 } else {
                     System.out.printf("[FALLBACK] %s (useRag=TRUE) fallback triggered. Not marked complete.%n", fix.id);
                     if (last429Detected || isQuotaExhausted(ragResult)) {
@@ -385,14 +418,13 @@ public class RagAccuracyBenchmarkTest {
 
             // 2. Evaluate with useRag = false if not already completed with live Gemini
             if (!res.isNoRagGemini()) {
-                if (callsMadeThisRun >= callBudget) {
+                if (totalGeminiCalls.get() >= callBudget) {
                     System.out.printf("\nCall budget reached (%d/%d calls used). Pausing run. Progress saved.%n",
-                            callsMadeThisRun, callBudget);
+                            totalGeminiCalls.get(), callBudget);
                     break;
                 }
 
                 CodeScannerService.SingleScanResult noRagResult = codeScannerService.analyzeCode(fix.code, fix.language, false, benchmarkApiKey);
-                callsMadeThisRun++;
 
                 if ("gemini".equals(noRagResult.engine)) {
                     res.noRagEngine = "gemini";
@@ -401,9 +433,9 @@ public class RagAccuracyBenchmarkTest {
                     geminiSuccessesThisRun++;
                     progress.results.put(fix.id, res);
                     saveProgress(progress);
-                    System.out.printf("[%d/%d] %s (useRag=FALSE) -> LIVE GEMINI [%s] | Calls: %d/%d%n",
-                            countFullyGeminiComplete(progress), fixtures.size(), fix.id,
-                            res.noRagPass ? "PASS" : "FAIL", callsMadeThisRun, callBudget);
+                    System.out.printf("[%d/8 Target] %s (useRag=FALSE) -> LIVE GEMINI [%s] | Total Calls: %d/%d%n",
+                            countFullyGeminiComplete(progress), fix.id,
+                            res.noRagPass ? "PASS" : "FAIL", totalGeminiCalls.get(), callBudget);
                 } else {
                     System.out.printf("[FALLBACK] %s (useRag=FALSE) fallback triggered. Not marked complete.%n", fix.id);
                     if (last429Detected || isQuotaExhausted(noRagResult)) {
@@ -419,13 +451,18 @@ public class RagAccuracyBenchmarkTest {
             }
 
             if (quotaHalted) break;
+
+            if (countFullyGeminiComplete(progress) >= 8) {
+                System.out.printf("\n[TARGET REACHED] Reached target of 8 fully-complete Gemini fixtures! Stopping benchmark.%n");
+                break;
+            }
         }
 
         long totalTimeMs = System.currentTimeMillis() - benchmarkStartTime;
-        printConsoleSummary(progress, callsMadeThisRun, geminiSuccessesThisRun, callBudget, quotaHalted, totalTimeMs);
+        printConsoleSummary(progress, totalGeminiCalls.get(), geminiSuccessesThisRun, callBudget, quotaHalted, totalTimeMs);
 
         // Generate report reflecting valid live Gemini evaluations
-        String reportContent = generateReport(progress, callsMadeThisRun, totalTimeMs);
+        String reportContent = generateReport(progress, totalGeminiCalls.get(), totalTimeMs);
         System.out.println(reportContent);
 
         try {
@@ -444,7 +481,7 @@ public class RagAccuracyBenchmarkTest {
             System.err.println("Notice: Could not write report file: " + e.getMessage());
         }
 
-        generateFinalMarkdownSummary(progress, callsMadeThisRun, totalTimeMs);
+        generateFinalMarkdownSummary(progress, totalGeminiCalls.get(), totalTimeMs);
 
         assertNotNull(reportContent);
     }

@@ -5,9 +5,64 @@ import com.securityscanner.dto.Vulnerability;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Service
 public class StaticAnalysisFallbackService {
+
+    // Patterns for detecting CWE-89 (SQL Injection) via dynamic query construction.
+    // Safe patterns (parameterized queries with ?, $1, prepared statements, ORM query builders) are ignored.
+    private static final Pattern SQL_CONCAT_PATTERN = Pattern.compile(
+            "(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\"|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?')\\s*(?:\\+|(?<!/)\\.(?!/)|\\|\\|)\\s*[^\"'\\s]" +
+            "|[^\"'\\s]\\s*(?:\\+|(?<!/)\\.(?!/)|\\|\\|)\\s*(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\"|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?')",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_TEMPLATE_LITERAL_PATTERN = Pattern.compile(
+            "`(?:[^`\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^`\\\\]|\\\\.)*?\\$\\{[^}]+\\}(?:[^`\\\\]|\\\\.)*?`" +
+            "|`(?:[^`\\\\]|\\\\.)*?\\$\\{[^}]+\\}(?:[^`\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^`\\\\]|\\\\.)*?`",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_FSTRING_PATTERN = Pattern.compile(
+            "f(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\\{[^}]+\\}(?:[^\"\\\\]|\\\\.)*?\"" +
+            "|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?\\{[^}]+\\}(?:[^'\\\\]|\\\\.)*?')" +
+            "|f(?:\"(?:[^\"\\\\]|\\\\.)*?\\{[^}]+\\}(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\"" +
+            "|'(?:[^'\\\\]|\\\\.)*?\\{[^}]+\\}(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?')",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_FORMAT_METHOD_PATTERN = Pattern.compile(
+            "(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\"" +
+            "|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?')\\s*\\.\\s*format\\s*\\(",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_FORMAT_FUNC_PATTERN = Pattern.compile(
+            "(?:fmt\\.Sprintf|String\\.format|sprintf)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?%[sdrv]|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?%[sdrv])",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_PERCENT_FORMAT_PATTERN = Pattern.compile(
+            "(?:\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?%[sdrv](?:[^\"\\\\]|\\\\.)*?\"" +
+            "|'(?:[^'\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^'\\\\]|\\\\.)*?%[sdrv](?:[^'\\\\]|\\\\.)*?')\\s*%\\s*[^=]",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SQL_SHELL_VAR_PATTERN = Pattern.compile(
+            "\"(?:[^\"\\\\]|\\\\.)*?\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b(?:[^\"\\\\]|\\\\.)*?\\$(?:[a-zA-Z_][a-zA-Z0-9_]*|\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(?:[^\"\\\\]|\\\\.)*?\"",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private boolean isSqlInjectionVulnerable(String lineStr) {
+        return SQL_CONCAT_PATTERN.matcher(lineStr).find()
+                || SQL_TEMPLATE_LITERAL_PATTERN.matcher(lineStr).find()
+                || SQL_FSTRING_PATTERN.matcher(lineStr).find()
+                || SQL_FORMAT_METHOD_PATTERN.matcher(lineStr).find()
+                || SQL_FORMAT_FUNC_PATTERN.matcher(lineStr).find()
+                || SQL_PERCENT_FORMAT_PATTERN.matcher(lineStr).find()
+                || SQL_SHELL_VAR_PATTERN.matcher(lineStr).find();
+    }
 
     public ScanResponse analyzeCode(String code, String language) {
         List<Vulnerability> vulns = new ArrayList<>();
@@ -44,7 +99,7 @@ public class StaticAnalysisFallbackService {
             }
 
             // 2. SQL Injection (CWE-89)
-            if (lineUpper.contains("SELECT") && (lineUpper.contains("WHERE") || lineUpper.contains("FROM"))) {
+            if (isSqlInjectionVulnerable(lineStr)) {
                 vulns.add(new Vulnerability(
                         "vuln-" + UUID.randomUUID().toString().replace("-", "").substring(0, 6),
                         "critical",

@@ -51,7 +51,7 @@ public class GeminiScannerService {
 
             Strict Rules:
             1. Do NOT wrap output in markdown formatting like ```json ... ``` if possible, or ensure it is raw valid JSON.
-            2. When retrieved CWE / OWASP security references are provided, strictly ground your findings and fix explanations in them.
+            2. When retrieved CWE / OWASP security references are provided, strictly ground your findings, fix_explanation, AND fix_code in them — the fix_code field should adapt the retrieved Secure Pattern to the submitted code's context wherever a relevant pattern was retrieved, rather than generating a fix from general knowledge alone.
             3. Populate the 'sources' array for each finding with the matching backing references (cwe_id, title, and reference URL) from the retrieved context. If no retrieved source matches, provide an empty sources array [].
             4. Ensure line numbers correspond accurately to the input code.
             5. Be accurate and thorough. If no vulnerabilities exist, return score 100, risk_level 'secure', and empty vulnerabilities array.

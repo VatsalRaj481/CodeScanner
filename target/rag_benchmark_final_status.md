@@ -2,16 +2,21 @@
 
 ## Execution Metrics
 - **Total Calls Made**: 20
-- **Total Time Taken**: 24 min 1 sec (1,441,680 ms)
+- **Total Time Taken**: 8 min 21 sec (501,007 ms)
 - **Call Spacing**: >= 13 seconds between all individual Gemini API calls (5 RPM limit safe)
 
 ## Fixture Completion Status
 - **Total Fixtures**: 19
-- **Fully Complete (Live Gemini Data for both modes)**: 1 / 19 (5.3%)
-- **Incomplete Fixtures (Fallback Due to Quota Constraints)**: 18 / 19
+- **Fully Complete (Live Gemini Data for both modes)**: 6 / 19 (31.6%)
+- **Incomplete Fixtures (Fallback Due to Quota Constraints)**: 13 / 19
 
 ### Fully Complete Fixtures (Both Modes Evaluated via Gemini)
 - `py-sqli-orm-bypass`
+- `py-crypto-sha1-signatures`
+- `js-sqli-knex-raw`
+- `js-cmdi-spawn-shell`
+- `java-sqli-hibernate`
+- `go-sqli-sprintf`
 
 ## Precision, Recall & F1 Comparison (Complete Fixtures Only)
 
@@ -19,15 +24,15 @@
 
 | Metric | useRag = TRUE (With RAG Context) | useRag = FALSE (Baseline Without RAG) |
 | :--- | :--- | :--- |
-| **Evaluated Fixtures** | 1 | 1 |
-| **True Positives (TP)** | 0 | 0 |
+| **Evaluated Fixtures** | 6 | 6 |
+| **True Positives (TP)** | 3 | 3 |
 | **False Positives (FP)** | 0 | 0 |
-| **False Negatives (FN)** | 1 | 1 |
+| **False Negatives (FN)** | 3 | 3 |
 | **Precision** | 100.00% | 100.00% |
-| **Recall** | 0.00% | 0.00% |
-| **F1 Score** | 0.00% | 0.00% |
+| **Recall** | 50.00% | 50.00% |
+| **F1 Score** | 66.67% | 66.67% |
 | **Clean Sample Accuracy** | 0/0 (100.00%) | 0/0 (100.00%) |
 
 ## Note on Incomplete Fixtures
 
-A total of 18 out of 19 fixtures remained incomplete due to Google Cloud / Gemini API daily free tier quota exhaustion (HTTP 429 Resource Exhausted on aiplatform.googleapis.com / generativelanguage.googleapis.com). To maintain rigorous scientific integrity, fallback static-analysis results were excluded from completion tracking and excluded entirely from the precision/recall/F1 metrics. In accordance with the final execution scope, the benchmark was stopped upon reaching quota exhaustion, and no further multi-day runs are scheduled.
+A total of 13 out of 19 fixtures remained incomplete due to Google Cloud / Gemini API daily free tier quota exhaustion (HTTP 429 Resource Exhausted on aiplatform.googleapis.com / generativelanguage.googleapis.com). To maintain rigorous scientific integrity, fallback static-analysis results were excluded from completion tracking and excluded entirely from the precision/recall/F1 metrics. In accordance with the final execution scope, the benchmark was stopped upon reaching quota exhaustion, and no further multi-day runs are scheduled.

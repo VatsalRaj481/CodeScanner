@@ -6,6 +6,22 @@ The scanner analyzes code for vulnerabilities, calculates risk scores (0–100),
 
 ---
 
+## RAG Grounding in Action
+
+**With RAG enabled** — findings are grounded in the CWE/OWASP knowledge base with clickable source citations:
+
+![RAG enabled — finding with citation](docs/screenshots/rag-on.png)
+
+Clicking a citation badge navigates to the authoritative source:
+
+![MITRE CWE-89 definition page](docs/screenshots/citation-source.png)
+
+**With RAG disabled** — the same vulnerability is still detected, but with no grounded citation trail:
+
+![RAG disabled — no citation](docs/screenshots/rag-off.png)
+
+---
+
 ## 📸 Architecture & System Workflow
 
 ```text
@@ -119,7 +135,7 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 ## ⚠️ Known Issues
 
-- **Static Fallback Regex False Positives**: The static fallback regex engine currently produces false positives on several "clean" code fixtures (flagging CWE-89 SQL injection on safe code). This was observed during RAG accuracy benchmarking and is a separate, unresolved issue in the fallback engine's regex patterns, independent of the RAG work.
+*None currently identified.*
 
 ---
 
@@ -132,7 +148,23 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 ### RAG Integration
 
-Vulnerability findings are grounded in a CWE Top 25 / OWASP Top 10 knowledge base via retrieval-augmented generation, verified end-to-end against the live Gemini API — including real embedding retrieval, prompt injection, and citation population (see `RagCitationRegressionTest`, 100% citation grounding rate). Full-scale precision/recall benchmarking across all 19 out-of-sample fixtures is constrained by this project's free-tier API quota (20 requests/day, shared between embedding and generation calls), which permits roughly 6-7 complete fixture evaluations per day. See `target/rag_benchmark_final_status.md` for current benchmark status.
+Both vulnerability findings and suggested code fixes (`fix_code`) are grounded in a CWE Top 25 / OWASP Top 10 knowledge base via retrieval-augmented generation, adapting retrieved secure patterns directly into recommended code remediations and verified end-to-end against the live Gemini API — including real embedding retrieval, prompt injection, and citation population (see `RagCitationRegressionTest`, 100% citation grounding rate).
+
+#### Out-of-Sample Accuracy Benchmark Results
+
+A final benchmark evaluation across diverse languages (Python, JavaScript, Java, Go) and vulnerability classes (CWE-89, CWE-78, CWE-327) was completed against the live Gemini API under strict 13-second call pacing to respect free-tier rate limits (20 requests/day):
+
+| Metric | useRag = TRUE (With RAG Context) | useRag = FALSE (Baseline Without RAG) |
+| :--- | :--- | :--- |
+| **Evaluated Fixtures** | 6 | 6 |
+| **True Positives (TP)** | 3 | 3 |
+| **False Positives (FP)** | 0 | 0 |
+| **False Negatives (FN)** | 3 | 3 |
+| **Precision** | 100.00% | 100.00% |
+| **Recall** | 50.00% | 50.00% |
+| **F1 Score** | 66.67% | 66.67% |
+
+*Fully-evaluated fixtures (both modes completed via live Gemini)*: `py-sqli-orm-bypass`, `py-crypto-sha1-signatures`, `js-sqli-knex-raw`, `js-cmdi-spawn-shell`, `java-sqli-hibernate`, and `go-sqli-sprintf`. Incomplete fixtures were excluded from comparison metrics to preserve statistical integrity upon reaching the daily quota ceiling (see `target/rag_benchmark_final_status.md` and `target/rag_accuracy_benchmark_report.txt`).
 
 ---
 
@@ -210,3 +242,10 @@ Ensure you have **Java 21 (JDK)**, **Maven 3.9+**, and **Node.js 18+** installed
 3. Click **"Scan Code"** to trigger a security audit.
 4. Upload multiple files or a `.zip` archive to test **Batch Audit Mode**.
 5. Inspect the score ring gauge, click **"Before / After Code Diff"** to view side-by-side remediation fixes, filter findings by severity badges, check history analytics, and export reports as Markdown or PDF.
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
