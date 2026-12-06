@@ -237,6 +237,29 @@ Ensure you have **Java 21 (JDK)**, **Maven 3.9+**, and **Node.js 18+** installed
 
 ## 🧪 How to Test the Scanner
 
+### Automated Backend Tests (JUnit 5)
+
+The Java backend uses **JUnit 5 (JUnit Jupiter)** via `spring-boot-starter-test` and `maven-surefire-plugin`:
+
+- **Offline Unit & Fixture Tests** (no API key required):
+  - `KnowledgeBaseServiceTest` — verifies CWE/OWASP knowledge base loading, cosine similarity calculations, and context retrieval.
+  - `StaticAnalysisFallbackServiceTest` — validates the regex-based static fallback analyzer against all 19 fixtures in `src/test/resources/rag_accuracy_fixtures.json`.
+- **Live Gemini API Benchmark & Regression Tests** (requires `GEMINI_API_KEY`; paced at 13s/call):
+  - `RagAccuracyBenchmarkTest` — evaluates `CodeScannerService` with `useRag = true` vs. `false` against `rag_accuracy_fixtures.json`.
+  - `RagCitationRegressionTest` (and `RagBenchmarkTest`) — verifies end-to-end RAG citation grounding against the live Gemini API.
+
+Run the offline unit tests from `backend/`:
+```bash
+mvn test -Dtest=KnowledgeBaseServiceTest,StaticAnalysisFallbackServiceTest
+```
+
+Run the full JUnit suite (including live Gemini API benchmarks):
+```bash
+mvn test
+```
+
+### Manual UI Testing
+
 1. Launch both backend and frontend servers.
 2. Select any language from the dropdown (**Python**, **JavaScript**, **TypeScript**, **PHP**, **Java**, **Go**, **SQL**, or **Bash**) or click **"Load Demo"** to see instant smart demo swapping.
 3. Click **"Scan Code"** to trigger a security audit.
