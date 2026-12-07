@@ -172,6 +172,9 @@ A final benchmark evaluation across diverse languages (Python, JavaScript, Java,
 
 ```text
 security-scanner/
+├── .github/
+│   └── workflows/
+│       └── ci.yml         # GitHub Actions CI/CD pipeline (JUnit, frontend build, Docker)
 ├── backend/
 │   ├── src/               # Java 21 Spring Boot source code (Controllers, Services, DTOs)
 │   ├── pom.xml            # Maven project & dependency declarations
@@ -257,6 +260,14 @@ Run the full JUnit suite (including live Gemini API benchmarks):
 ```bash
 mvn test
 ```
+
+### CI/CD Pipeline (GitHub Actions)
+
+Automated checks run via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every `push` to `main`, `pull_request` targeting `main`, or manual `workflow_dispatch`:
+
+- **`backend-ci`**: Sets up JDK 21 (Temurin) with Maven caching, runs the offline JUnit 5 suite (`KnowledgeBaseServiceTest`, `StaticAnalysisFallbackServiceTest`), packages the Spring Boot JAR, and uploads Surefire test reports as an artifact.
+- **`frontend-ci`**: Sets up Node.js 20 with npm caching, installs dependencies via `npm ci`, runs `npx tsc --noEmit`, and builds the production Vite bundle (`npm run build`).
+- **`docker-build`**: Runs on `main` pushes after `backend-ci` and `frontend-ci` pass, verifying that `backend/Dockerfile` builds cleanly with Docker Buildx.
 
 ### Manual UI Testing
 
