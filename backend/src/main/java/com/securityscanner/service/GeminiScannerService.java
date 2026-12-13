@@ -129,10 +129,6 @@ public class GeminiScannerService {
         }
     }
 
-    public ScanResponse analyzeCodeWithGemini(String code, String language, String apiKey) throws Exception {
-        return analyzeCodeWithGemini(code, language, apiKey, true);
-    }
-
     public ScanResponse analyzeCodeWithGemini(String code, String language, String apiKey, boolean useRag) throws Exception {
         String primaryModel = getGenerationModel();
         List<String> modelNames = new ArrayList<>();

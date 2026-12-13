@@ -57,16 +57,14 @@ public class CodeScannerService {
         long ttlSeconds = 3600;
         try {
             ttlSeconds = Long.parseLong(DotenvConfig.getEnv("CACHE_TTL_SECONDS", "3600"));
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            System.err.println("Invalid CACHE_TTL_SECONDS value; using default 3600s: " + e.getMessage());
+        }
 
         this.scanCache = Caffeine.newBuilder()
                 .maximumSize(1000)
                 .expireAfterWrite(ttlSeconds, TimeUnit.SECONDS)
                 .build();
-    }
-
-    public String computeCodeHash(String code, String language) {
-        return computeCodeHash(code, language, true);
     }
 
     public String computeCodeHash(String code, String language, boolean useRag) {
@@ -85,10 +83,6 @@ public class CodeScannerService {
         } catch (Exception e) {
             return String.valueOf(Objects.hash(code, language, useRag));
         }
-    }
-
-    public SingleScanResult analyzeCode(String code, String language) {
-        return analyzeCode(code, language, true, null);
     }
 
     public SingleScanResult analyzeCode(String code, String language, boolean useRag) {
@@ -125,16 +119,10 @@ public class CodeScannerService {
             if (useRag && res.getVulnerabilities() != null) {
                 enrichWithSources(res.getVulnerabilities());
             }
-            if (res.getVulnerabilities() == null || res.getVulnerabilities().isEmpty()) {
-                res.setError("AI analysis notice: " + e.getMessage());
-            }
-            scanCache.put(codeHash, new CacheEntry(res, "fallback"));
+            res.setError("AI analysis unavailable; returned static fallback results.");
+            // Do not cache transient Gemini failures so subsequent scans can recover.
             return new SingleScanResult(res, "fallback", false);
         }
-    }
-
-    public SingleScanResult analyzeBatch(List<FileItem> files) {
-        return analyzeBatch(files, true);
     }
 
     public SingleScanResult analyzeBatch(List<FileItem> files, boolean useRag) {
@@ -144,6 +132,7 @@ public class CodeScannerService {
         double weightedScoreSum = 0;
         boolean anyCached = false;
         Set<String> usedEngines = new HashSet<>();
+        String batchError = null;
 
         Map<String, Integer> severityRank = new HashMap<>();
         severityRank.put("critical", 4);
@@ -167,6 +156,9 @@ public class CodeScannerService {
             usedEngines.add(singleResult.engine);
 
             ScanResponse res = singleResult.response;
+            if (batchError == null && res.getError() != null && !res.getError().isEmpty()) {
+                batchError = res.getError();
+            }
             if (res.getVulnerabilities() != null) {
                 for (Vulnerability v : res.getVulnerabilities()) {
                     Vulnerability copy = new Vulnerability(
@@ -214,7 +206,7 @@ public class CodeScannerService {
                 overallScore,
                 overallRiskLevel,
                 allVulns,
-                null,
+                batchError,
                 files.size(),
                 fileResults
         );

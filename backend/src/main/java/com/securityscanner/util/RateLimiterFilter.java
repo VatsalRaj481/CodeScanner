@@ -34,7 +34,9 @@ public class RateLimiterFilter implements Filter {
             int limitPerMinute = 10;
             try {
                 limitPerMinute = Integer.parseInt(DotenvConfig.getEnv("RATE_LIMIT_PER_MINUTE", "10"));
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                System.err.println("Invalid RATE_LIMIT_PER_MINUTE value; using default 10: " + e.getMessage());
+            }
 
             ClientRateLimit rateLimit = clientLimits.computeIfAbsent(clientIp, k -> new ClientRateLimit());
             long now = System.currentTimeMillis();

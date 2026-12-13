@@ -13,6 +13,7 @@ import com.securityscanner.service.GeminiScannerService;
 import com.securityscanner.service.KnowledgeBaseService;
 import com.securityscanner.service.StaticAnalysisFallbackService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -26,6 +27,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Tag("live")
 public class RagAccuracyBenchmarkTest {
 
     static {
@@ -305,12 +307,21 @@ public class RagAccuracyBenchmarkTest {
         BenchmarkProgress progress = loadProgress();
         progress.totalFixtures = fixtures.size();
 
-        // Call budget for today's run: confirmed fresh quota is 20 generateContent calls (RPD ceiling)
-        int confirmedFreshQuota = 20;
-        int callBudget = confirmedFreshQuota;
+        // Call budget for today's run (defaults to 20 free-tier RPD; override via BENCHMARK_CALL_BUDGET)
+        int callBudget = 20;
         try {
-            callBudget = Math.min(confirmedFreshQuota, Integer.parseInt(DotenvConfig.getEnv("BENCHMARK_CALL_BUDGET", String.valueOf(callBudget))));
-        } catch (Exception ignored) {}
+            callBudget = Math.max(1, Integer.parseInt(DotenvConfig.getEnv("BENCHMARK_CALL_BUDGET", "20")));
+        } catch (Exception e) {
+            System.err.println("Invalid BENCHMARK_CALL_BUDGET; using default 20: " + e.getMessage());
+        }
+
+        int targetFixtures = fixtures.size();
+        try {
+            targetFixtures = Math.min(fixtures.size(), Math.max(1,
+                    Integer.parseInt(DotenvConfig.getEnv("BENCHMARK_TARGET_FIXTURES", String.valueOf(fixtures.size())))));
+        } catch (Exception e) {
+            System.err.println("Invalid BENCHMARK_TARGET_FIXTURES; using all " + fixtures.size() + ": " + e.getMessage());
+        }
 
         long benchmarkStartTime = System.currentTimeMillis();
         int geminiSuccessesThisRun = 0;
@@ -331,8 +342,8 @@ public class RagAccuracyBenchmarkTest {
         }
 
         int fullyCompletedBefore = countFullyGeminiComplete(progress);
-        System.out.printf("Total Fixtures: %d | Fully Gemini Complete: %d | Remaining to 8 Target: %d | Call Budget: %d calls%n",
-                fixtures.size(), fullyCompletedBefore, Math.max(0, 8 - fullyCompletedBefore), callBudget);
+        System.out.printf("Total Fixtures: %d | Fully Gemini Complete: %d | Remaining to %d Target: %d | Call Budget: %d calls%n",
+                fixtures.size(), fullyCompletedBefore, targetFixtures, Math.max(0, targetFixtures - fullyCompletedBefore), callBudget);
         System.out.println("========================================================================================================\n");
 
         boolean quotaHalted = false;
@@ -367,8 +378,8 @@ public class RagAccuracyBenchmarkTest {
         }
 
         for (AccuracyFixture fix : prioritizedFixtures) {
-            if (countFullyGeminiComplete(progress) >= 8) {
-                System.out.printf("\n[TARGET REACHED] Reached target of 8 fully-complete Gemini fixtures! Stopping benchmark.%n");
+            if (countFullyGeminiComplete(progress) >= targetFixtures) {
+                System.out.printf("\n[TARGET REACHED] Reached target of %d fully-complete Gemini fixtures! Stopping benchmark.%n", targetFixtures);
                 break;
             }
 
@@ -452,8 +463,8 @@ public class RagAccuracyBenchmarkTest {
 
             if (quotaHalted) break;
 
-            if (countFullyGeminiComplete(progress) >= 8) {
-                System.out.printf("\n[TARGET REACHED] Reached target of 8 fully-complete Gemini fixtures! Stopping benchmark.%n");
+            if (countFullyGeminiComplete(progress) >= targetFixtures) {
+                System.out.printf("\n[TARGET REACHED] Reached target of %d fully-complete Gemini fixtures! Stopping benchmark.%n", targetFixtures);
                 break;
             }
         }
@@ -484,6 +495,16 @@ public class RagAccuracyBenchmarkTest {
         generateFinalMarkdownSummary(progress, totalGeminiCalls.get(), totalTimeMs);
 
         assertNotNull(reportContent);
+    }
+
+    private String formatCleanAccuracy(MetricSummary metrics) {
+        if (metrics.cleanSamplesCount == 0) {
+            return "N/A (0/0)";
+        }
+        return String.format("%d/%d (%.2f%%)",
+                metrics.cleanSamplesPassed,
+                metrics.cleanSamplesCount,
+                (double) metrics.cleanSamplesPassed / metrics.cleanSamplesCount * 100);
     }
 
     private int countFullyGeminiComplete(BenchmarkProgress progress) {
@@ -613,11 +634,9 @@ public class RagAccuracyBenchmarkTest {
         report.append(String.format("Precision             | %-31.2f%% | %-31.2f%%\n", ragMetrics.getPrecision() * 100, noRagMetrics.getPrecision() * 100));
         report.append(String.format("Recall                | %-31.2f%% | %-31.2f%%\n", ragMetrics.getRecall() * 100, noRagMetrics.getRecall() * 100));
         report.append(String.format("F1 Score              | %-31.2f%% | %-31.2f%%\n", ragMetrics.getF1() * 100, noRagMetrics.getF1() * 100));
-        report.append(String.format("Clean Sample Accuracy | %d/%d (%.2f%%)                   | %d/%d (%.2f%%)\n",
-                ragMetrics.cleanSamplesPassed, ragMetrics.cleanSamplesCount,
-                (ragMetrics.cleanSamplesCount > 0 ? (double) ragMetrics.cleanSamplesPassed / ragMetrics.cleanSamplesCount * 100 : 100.0),
-                noRagMetrics.cleanSamplesPassed, noRagMetrics.cleanSamplesCount,
-                (noRagMetrics.cleanSamplesCount > 0 ? (double) noRagMetrics.cleanSamplesPassed / noRagMetrics.cleanSamplesCount * 100 : 100.0)));
+        report.append(String.format("Clean Sample Accuracy | %-32s | %-32s\n",
+                formatCleanAccuracy(ragMetrics),
+                formatCleanAccuracy(noRagMetrics)));
         report.append("========================================================================================================\n");
 
         return report.toString();
@@ -682,11 +701,9 @@ public class RagAccuracyBenchmarkTest {
         sb.append(String.format("| **Precision** | %.2f%% | %.2f%% |\n", ragMetrics.getPrecision() * 100, noRagMetrics.getPrecision() * 100));
         sb.append(String.format("| **Recall** | %.2f%% | %.2f%% |\n", ragMetrics.getRecall() * 100, noRagMetrics.getRecall() * 100));
         sb.append(String.format("| **F1 Score** | %.2f%% | %.2f%% |\n", ragMetrics.getF1() * 100, noRagMetrics.getF1() * 100));
-        sb.append(String.format("| **Clean Sample Accuracy** | %d/%d (%.2f%%) | %d/%d (%.2f%%) |\n\n",
-                ragMetrics.cleanSamplesPassed, ragMetrics.cleanSamplesCount,
-                (ragMetrics.cleanSamplesCount > 0 ? (double) ragMetrics.cleanSamplesPassed / ragMetrics.cleanSamplesCount * 100 : 100.0),
-                noRagMetrics.cleanSamplesPassed, noRagMetrics.cleanSamplesCount,
-                (noRagMetrics.cleanSamplesCount > 0 ? (double) noRagMetrics.cleanSamplesPassed / noRagMetrics.cleanSamplesCount * 100 : 100.0)));
+        sb.append(String.format("| **Clean Sample Accuracy** | %s | %s |\n\n",
+                formatCleanAccuracy(ragMetrics),
+                formatCleanAccuracy(noRagMetrics)));
 
         sb.append("## Note on Incomplete Fixtures\n\n");
         if (incompleteFixtures.isEmpty()) {

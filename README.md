@@ -1,8 +1,8 @@
 # 🛡️ AI Security Scanner
 
-A production-ready, high-performance static and AI-powered security vulnerability auditing platform. Developers can paste single code snippets across **8 programming languages**, drag-and-drop multiple source files, or upload `.zip` archives to receive instant security audits.
+A static regex and AI-assisted security vulnerability auditing platform. Developers can paste single code snippets across **8 programming languages**, drag-and-drop multiple source files, or upload `.zip` archives to receive security audits.
 
-The scanner analyzes code for vulnerabilities, calculates risk scores (0–100), categorizes issues by CWE and severity level, explains potential exploit vectors, renders interactive **Side-by-Side Before/After Code Diffs**, tracks historical risk trends, and generates client-side Markdown (.md) & PDF (.pdf) audit reports.
+The scanner analyzes code for vulnerabilities, calculates risk scores (0–100), categorizes issues by CWE and severity level, explains potential exploit vectors, renders interactive **Side-by-Side Before/After Code Diffs**, tracks local scan history, and generates client-side Markdown (.md) & PDF (.pdf) audit reports.
 
 ---
 
@@ -37,7 +37,7 @@ Clicking a citation badge navigates to the authoritative source:
   │             Spring Boot 3 / Java 21 Backend            │
   │  • In-Memory Caffeine Cache (SHA-256 Keyed, TTL 3600s) │
   │  • WebFlux WebClient Non-Blocking Gemini Integration   │
-  │  • RAG Knowledge Base Service (CWE/OWASP Embeddings)   │
+  │  • RAG Knowledge Base Service (25 CWE/OWASP Entries)   │
   └───────────────────────────┬────────────────────────────┘
                               │
              ┌────────────────┴────────────────┐
@@ -54,14 +54,18 @@ Clicking a citation badge navigates to the authoritative source:
 ## 🧠 How the System Works & Scoring Logic
 
 ### 1. Request Lifecycle & Dual-Engine Routing
-1. **Payload Normalization & Hashing**: The backend receives source code and language context. It computes a SHA-256 hash `sha256(language:code:rag)` used as a lookup key for an in-memory Caffeine Cache (`com.github.ben-manes.caffeine`). If an identical payload was scanned within the TTL window (default: 1 hour / 3600s), the cached result is returned instantly.
+1. **Payload Normalization & Hashing**: The backend receives source code and language context and computes a SHA-256 hash over `<language>:<trimmed_code>:rag=<useRag>` as a lookup key for an in-memory Caffeine cache (`com.github.ben-manes.caffeine`, max `1000` entries, default TTL `3600s` via `CACHE_TTL_SECONDS`).
 2. **Dual-Engine Execution**:
-   - **Primary Engine (Gemini AI + RAG)**: If `GEMINI_API_KEY` is configured, the backend retrieves relevant security context from the CWE/OWASP knowledge base and prompts Gemini (`gemini-3.6-flash` / `gemini-flash-latest`) via Spring WebFlux `WebClient`, enforcing strict JSON Schema output. Gemini performs deep static analysis, line-level vulnerability identification, CVSS impact assessment, citation generation, and secure fix code remediation.
-   - **Fallback Engine (Rule-Based Analyzer)**: If no API key is present or the AI service is unreachable, the system automatically routes to a deterministic static regex analyzer (`StaticAnalysisFallbackService`). It evaluates security anti-patterns across all 8 languages for:
+   - **Primary Engine (Gemini AI + optional RAG)**: If `GEMINI_API_KEY` is configured (and not `"your_key_here"`), the backend optionally retrieves top-4 references from the CWE/OWASP knowledge base (`use_rag = true`, default) and prompts Gemini (`gemini-3.6-flash`, falling back to `gemini-flash-latest`) via Spring WebFlux `WebClient`, requesting JSON output.
+   - **Fallback Engine (Rule-Based Analyzer)**: The backend routes to `StaticAnalysisFallbackService` whenever:
+     1. `GEMINI_API_KEY` is missing, empty, or `"your_key_here"` (cached as `"fallback"`), **or**
+     2. `GeminiScannerService.analyzeCodeWithGemini(...)` throws any exception (e.g., HTTP 401/403/404/429, network timeout, empty candidates, or JSON parse failure). In this error-triggered case, `ScanResponse.error` is populated with a fallback notice and the degraded response is **not** cached.
+     The static fallback evaluates regex rules across all 8 languages for 4 categories:
      - **SQL Injection (`CWE-89`)**
      - **Command Injection (`CWE-78`)**
      - **Hardcoded Sensitive Credentials (`CWE-798`)**
-     - **Weak Cryptographic Hash Functions (`CWE-327`)**
+     - **Weak / Broken Cryptography (`CWE-327`)**
+     When `use_rag = true`, fallback findings are enriched with matching CWE reference metadata (`sources`) from `KnowledgeBaseService`.
 
 ---
 
@@ -86,13 +90,17 @@ $$\text{Overall Score} = \operatorname{round}\left( \frac{\sum (\text{File Score
 The overall **Risk Level** adopts the highest (worst-case) severity level present across all files in the batch:
 $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CRITICAL} > \text{HIGH} > \text{MEDIUM} > \text{LOW} > \text{SECURE}$$
 
-#### D. Risk Level Threshold Mapping
-| Score Range | Risk Level Category | UI Theme | Description |
-| :--- | :--- | :--- | :--- |
-| **85 – 100** | `SECURE` / `EXCELLENT` | Emerald Green | High security posture, no critical vulnerabilities identified. |
-| **60 – 84** | `MEDIUM` | Amber / Yellow | Minor flaws or cryptographic warnings identified. |
-| **35 – 59** | `HIGH` | Orange | High severity flaw present (e.g. credentials, dangerous eval). |
-| **0 – 34** | `CRITICAL` | Rose Red | Critical exploit vector present (e.g. SQL/Command Injection). |
+#### D. Risk Level & UI Threshold Mapping
+- **Backend Fallback `risk_level`**: `StaticAnalysisFallbackService` assigns `risk_level` from the **highest-severity finding present** (`critical > high > medium > low > secure`), independent of the numeric score (for example, a single `CWE-89` finding produces `score = 78` and `risk_level = "critical"`).
+- **Frontend UI Theme & Headings (`ScanResults.tsx`)**:
+
+| Score Range | Gauge Color Theme | Summary Heading |
+| :--- | :--- | :--- |
+| **85 – 100** | Emerald (`#34D399`) | `Security Status Excellent` |
+| **60 – 84** | Amber (`#FBBF24`) | `Vulnerabilities Identified` |
+| **50 – 59** | Orange (`#FB923C`) | `Vulnerabilities Identified` |
+| **35 – 49** | Orange (`#FB923C`) | `Critical Risk Detected` |
+| **0 – 34** | Rose (`#F87171`) | `Critical Risk Detected` |
 
 ---
 
@@ -126,16 +134,19 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 | :--- | :--- | :--- |
 | **Single File Size Limit** | `1 MB` max per file | Client-side guardrail preventing browser memory exhaustion. |
 | **Batch / ZIP Archive Limit** | `10 MB` max total | Maximum aggregate payload size for multi-file selections or compressed `.zip` archives. |
-| **Backend Rate Limit & Pacing** | `5 RPM / 20 RPD (Free Tier)` | Configurable pacing & safety margin in benchmark testing; backend enforces rate controls. |
-| **In-Memory Cache TTL** | `1 Hour` (3600s) | SHA-256 code payload hashing stores scan responses in an in-memory Caffeine Cache (`com.github.ben-manes.caffeine`). |
+| **Backend Rate Limit** | `10 RPM / IP` (`RATE_LIMIT_PER_MINUTE`) | In-memory per-IP sliding 60s window enforced by `RateLimiterFilter` on `/api/scan` and `/api/scan-batch` (no backend RPD cap). |
+| **In-Memory Cache TTL** | `1 Hour` (`3600s`, max `1000` entries) | SHA-256 payload key caches successful Gemini scans and no-key fallback scans in Caffeine. |
 | **LocalStorage History Cap** | `20 most recent scans` | Automatically caps stored audit history entries. |
-| **Sensitive Code Privacy** | `Truncated Preview (~100 chars)` | Local storage persists metadata, score, and a 100-character preview string ONLY. |
+| **History Storage Scope** | `100-char preview + full ScanResponse` | Stores scan metadata, a 100-character `snippet_preview`, and the returned `ScanResponse` JSON (`results`, including `fix_code` and `description`) in `localStorage`. |
 
 ---
 
-## ⚠️ Known Issues
+## ⚠️ Known Issues & Limitations
 
-*None currently identified.*
+- **Live Gemini Benchmark Incomplete & Unverified RAG Lift**: On the free-tier `20`-call budget, `RagAccuracyBenchmarkTest` completed only **2 of 19** fixtures across both modes (`py-sqli-orm-bypass`, `java-secrets-rsa`) due to `30s` read timeouts on `gemini-3.6-flash` and `503 Service Unavailable` responses on `gemini-flash-latest` retries (`17` fixtures incomplete; `0` clean fixtures evaluated). Live RAG lift over non-RAG remains unverified.
+- **Knowledge Base Embeddings**: `cwe_owasp_knowledge_base.json` stores 25 reference entries (20 CWEs, 5 OWASP Top 10:2021 categories) without precomputed Gemini embeddings, so `KnowledgeBaseService` uses 128-dimensional token-hash pseudo-embeddings (`0.6` weight) combined with lexical keyword scoring (`0.4` weight).
+- **Fallback Scope**: `StaticAnalysisFallbackService` uses line-by-line regex rules covering 4 CWE classes (`CWE-89`, `CWE-78`, `CWE-798`, `CWE-327`); multi-line constructs and other CWE classes require the live Gemini engine.
+- **Legacy Directory**: An untracked `backend-python/` directory exists locally outside git tracking (`.gitignore`).
 
 ---
 
@@ -143,28 +154,19 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 * **Frontend**: React 18, TypeScript, Tailwind CSS, Vite, `recharts`, `react-diff-viewer-continued`, `jsPDF`, `JSZip`, Lucide Icons
 * **Backend**: Java 21, Spring Boot 3.2.3, Maven, WebFlux (WebClient), Caffeine Cache
-* **AI Engine**: Google Gemini API (`gemini-3.6-flash`, `gemini-embedding-001`)
-* **RAG Knowledge Base**: CWE Top 25 / OWASP Top 10 vector & lexical knowledge base
+* **AI Engine**: Google Gemini API (`gemini-3.6-flash` / `gemini-flash-latest`, `gemini-embedding-001`)
+* **RAG Knowledge Base**: Curated 25-entry CWE / OWASP Top 10:2021 vector & lexical knowledge base (`cwe_owasp_knowledge_base.json`)
 
 ### RAG Integration
 
-Both vulnerability findings and suggested code fixes (`fix_code`) are grounded in a CWE Top 25 / OWASP Top 10 knowledge base via retrieval-augmented generation, adapting retrieved secure patterns directly into recommended code remediations and verified end-to-end against the live Gemini API — including real embedding retrieval, prompt injection, and citation population (see `RagCitationRegressionTest`, 100% citation grounding rate).
+When `use_rag = true`, retrieved CWE / OWASP entries from `KnowledgeBaseService` are injected into the Gemini prompt as context (`context injection`), and findings can be annotated with matching `sources` (`cwe_id`, `title`, `url`).
 
-#### Out-of-Sample Accuracy Benchmark Results
+#### Live & Offline Benchmark Status
 
-A final benchmark evaluation across diverse languages (Python, JavaScript, Java, Go) and vulnerability classes (CWE-89, CWE-78, CWE-327) was completed against the live Gemini API under strict 13-second call pacing to respect free-tier rate limits (20 requests/day):
-
-| Metric | useRag = TRUE (With RAG Context) | useRag = FALSE (Baseline Without RAG) |
-| :--- | :--- | :--- |
-| **Evaluated Fixtures** | 6 | 6 |
-| **True Positives (TP)** | 3 | 3 |
-| **False Positives (FP)** | 0 | 0 |
-| **False Negatives (FN)** | 3 | 3 |
-| **Precision** | 100.00% | 100.00% |
-| **Recall** | 50.00% | 50.00% |
-| **F1 Score** | 66.67% | 66.67% |
-
-*Fully-evaluated fixtures (both modes completed via live Gemini)*: `py-sqli-orm-bypass`, `py-crypto-sha1-signatures`, `js-sqli-knex-raw`, `js-cmdi-spawn-shell`, `java-sqli-hibernate`, and `go-sqli-sprintf`. Incomplete fixtures were excluded from comparison metrics to preserve statistical integrity upon reaching the daily quota ceiling (see `target/rag_benchmark_final_status.md` and `target/rag_accuracy_benchmark_report.txt`).
+- **Live Gemini Accuracy Benchmark (`RagAccuracyBenchmarkTest`)**: Ran against the live Gemini API with a `20`-call budget (`>= 13s` spacing; `11 min 35 sec`). Completed **2 / 19** fixtures (`py-sqli-orm-bypass`, `java-secrets-rsa`) before `30s` timeouts on `gemini-3.6-flash` and `503` retries on `gemini-flash-latest` exhausted the 20-call budget (`17` incomplete; `0/0` clean fixtures evaluated → `N/A (0/0)`). On those 2 fixtures, both `useRag = TRUE` and `useRag = FALSE` scored `2 TP, 0 FP, 0 FN` (`100.00%` precision, `100.00%` recall, `100.00%` F1); sample size is too small to establish RAG lift.
+- **Live Citation Regression (`RagCitationRegressionTest` / `RagBenchmarkTest`)**: **not run** in this audit (requires `GEMINI_API_KEY`; otherwise falls back to `StaticAnalysisFallbackService`).
+- **Offline Knowledge Base Retrieval (`KnowledgeBaseService`)**: `Recall@1 = 15/15` (`Recall@4 = 15/15`) across the 15 vulnerable fixtures in `rag_accuracy_fixtures.json` using 128-dim token-hash vectors and lexical scoring.
+- **Offline Static Fallback Evaluation (`StaticAnalysisFallbackServiceTest`)**: Verified in this audit across all **19** fixtures in `backend/src/test/resources/rag_accuracy_fixtures.json` (**100.00% precision** `15/15`, **100.00% recall** `15/15`, **4/4** clean fixtures with 0 false positives) and **10** held-out fixtures in `backend/src/test/resources/held_out_fallback_fixtures.json` (**10/10** passing).
 
 ---
 
@@ -175,8 +177,12 @@ security-scanner/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml         # GitHub Actions CI/CD pipeline (JUnit, frontend build, Docker)
+├── docs/
+│   └── screenshots/       # RAG grounding UI screenshots
 ├── backend/
-│   ├── src/               # Java 21 Spring Boot source code (Controllers, Services, DTOs)
+│   ├── src/
+│   │   ├── main/          # Java 21 Spring Boot source + cwe_owasp_knowledge_base.json
+│   │   └── test/          # Offline JUnit 5 tests, @Tag("live") benchmarks, & JSON fixtures
 │   ├── pom.xml            # Maven project & dependency declarations
 │   └── Dockerfile         # Multi-stage Docker build image definition
 └── frontend/
@@ -245,20 +251,24 @@ Ensure you have **Java 21 (JDK)**, **Maven 3.9+**, and **Node.js 18+** installed
 The Java backend uses **JUnit 5 (JUnit Jupiter)** via `spring-boot-starter-test` and `maven-surefire-plugin`:
 
 - **Offline Unit & Fixture Tests** (no API key required):
-  - `KnowledgeBaseServiceTest` — verifies CWE/OWASP knowledge base loading, cosine similarity calculations, and context retrieval.
-  - `StaticAnalysisFallbackServiceTest` — validates the regex-based static fallback analyzer against all 19 fixtures in `src/test/resources/rag_accuracy_fixtures.json`.
-- **Live Gemini API Benchmark & Regression Tests** (requires `GEMINI_API_KEY`; paced at 13s/call):
+  - `KnowledgeBaseServiceTest` — verifies CWE/OWASP knowledge base loading (25 entries), cosine similarity calculations (including dimension mismatch handling), and offline context retrieval.
+  - `StaticAnalysisFallbackServiceTest` — validates the regex-based static fallback analyzer against all 19 fixtures in `src/test/resources/rag_accuracy_fixtures.json` (checking all expected CWEs and 0 false positives on clean fixtures) and 10 held-out fixtures in `src/test/resources/held_out_fallback_fixtures.json`.
+- **Live Gemini API Benchmark & Regression Tests (`@Tag("live")`)** (requires `GEMINI_API_KEY`; `RagAccuracyBenchmarkTest` also checks `GEMINI_BENCHMARK_API_KEY` and paces calls at `>= 13s`):
   - `RagAccuracyBenchmarkTest` — evaluates `CodeScannerService` with `useRag = true` vs. `false` against `rag_accuracy_fixtures.json`.
-  - `RagCitationRegressionTest` (and `RagBenchmarkTest`) — verifies end-to-end RAG citation grounding against the live Gemini API.
+  - `RagCitationRegressionTest` (and `RagBenchmarkTest`) — exercises `CodeScannerService` on 8 multi-language samples with and without RAG.
 
-Run the offline unit tests from `backend/`:
+Run the offline unit tests from `backend/` (`pom.xml` excludes `@Tag("live")` by default via `surefire.excludedGroups=live`):
+```bash
+mvn test
+```
+Or target the offline test classes explicitly:
 ```bash
 mvn test -Dtest=KnowledgeBaseServiceTest,StaticAnalysisFallbackServiceTest
 ```
 
-Run the full JUnit suite (including live Gemini API benchmarks):
+Run the live Gemini API tests (requires `GEMINI_API_KEY` and consumes API quota; up to 2400s timeout):
 ```bash
-mvn test
+mvn test -Dsurefire.excludedGroups=none -Dgroups=live
 ```
 
 ### CI/CD Pipeline (GitHub Actions)

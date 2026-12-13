@@ -78,6 +78,30 @@ class KnowledgeBaseServiceTest {
     }
 
     @Test
+    void testCosineSimilarityMismatchedDimensionsReturnsZero() {
+        List<Double> v1 = Arrays.asList(1.0, 2.0);
+        List<Double> v2 = Arrays.asList(1.0, 2.0, 3.0);
+
+        double sim = knowledgeBaseService.cosineSimilarity(v1, v2);
+        assertEquals(0.0, sim, 0.0001, "Mismatched vector dimensions should return 0.0 instead of truncating");
+    }
+
+    @Test
+    void testRetrieveWeakCryptoAndSecretsContextOffline() {
+        List<KnowledgeBaseEntry> cryptoResults = knowledgeBaseService.retrieveContext(
+                "Cipher cipher = Cipher.getInstance(\"ARCFOUR\"); new SecretKeySpec(keyBytes, \"ARCFOUR\");", 3, null);
+        assertFalse(cryptoResults.isEmpty());
+        assertEquals("CWE-327", cryptoResults.get(0).getCweId(),
+                "Top-1 result should be CWE-327 for broken cipher usage without CWE-798 false boost");
+
+        List<KnowledgeBaseEntry> secretResults = knowledgeBaseService.retrieveContext(
+                "public static final String MASTER_API_KEY = \"mock_value_123\";", 3, null);
+        assertFalse(secretResults.isEmpty());
+        assertEquals("CWE-798", secretResults.get(0).getCweId(),
+                "Top-1 result should be CWE-798 for hardcoded API key");
+    }
+
+    @Test
     void testFormatContextForPrompt() {
         String code = "SELECT * FROM users WHERE id = 1";
         List<KnowledgeBaseEntry> results = knowledgeBaseService.retrieveContext(code, 2, null);

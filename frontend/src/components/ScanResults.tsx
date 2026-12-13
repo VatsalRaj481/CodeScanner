@@ -448,6 +448,13 @@ export const ScanResults: React.FC<ScanResultsProps> = ({ results, isLoading, er
 
           return (
             <>
+              {results.error && (
+                <div className="bg-amber-950/30 border border-amber-800/50 rounded-xl px-4 py-3 flex items-start space-x-2.5 text-xs text-amber-200">
+                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span className="font-mono leading-relaxed">{results.error}</span>
+                </div>
+              )}
+
               {/* Score + Summary Card */}
               <div className="card-elevated rounded-2xl p-5 space-y-5">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-5 pb-5 border-b border-slate-800/80">
