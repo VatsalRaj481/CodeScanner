@@ -1,8 +1,27 @@
-# Node dependencies
+# Maven / Java build output
+target/
+*.jar
+*.war
+*.ear
+*.class
+.mvn/
+.classpath
+.project
+.settings/
+*.iml
+
+# Node dependencies & build output
 node_modules/
 dist/
 dist-ssr/
 *.local
+
+# Environment & log files
+.env
+.env.*
+*.env
+!.env.example
+*.log
 
 # Python
 __pycache__/
@@ -12,7 +31,6 @@ __pycache__/
 venv/
 ENV/
 env/
-.env
 
 # IDE and OS files
 .vscode/
