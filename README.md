@@ -4,6 +4,10 @@ A static regex and AI-assisted security vulnerability auditing platform. Develop
 
 The scanner analyzes code for vulnerabilities, calculates risk scores (0–100), categorizes issues by CWE and severity level, explains potential exploit vectors, renders interactive **Side-by-Side Before/After Code Diffs**, tracks local scan history, and generates client-side Markdown (.md) & PDF (.pdf) audit reports.
 
+### 🌐 Live Demo
+- **Frontend (Vercel)**: https://code-scanner-tawny.vercel.app/
+- **Backend (Render)**: Deployed separately from `backend/Dockerfile` (`VITE_API_URL`). Free-tier cold starts may take `30–50s` on first request; if `GEMINI_API_KEY` is unset or Gemini calls fail/hit rate limits, scans automatically return results from `StaticAnalysisFallbackService` (4-CWE static regex analyzer). If the hosted backend is unreachable, live scans cannot execute.
+
 ---
 
 ## RAG Grounding in Action
@@ -146,7 +150,6 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 - **Live Gemini Benchmark Incomplete & Unverified RAG Lift**: On the free-tier `20`-call budget, `RagAccuracyBenchmarkTest` completed only **2 of 19** fixtures across both modes (`py-sqli-orm-bypass`, `java-secrets-rsa`) due to `30s` read timeouts on `gemini-3.6-flash` and `503 Service Unavailable` responses on `gemini-flash-latest` retries (`17` fixtures incomplete; `0` clean fixtures evaluated). Live RAG lift over non-RAG remains unverified.
 - **Knowledge Base Embeddings**: `cwe_owasp_knowledge_base.json` stores 25 reference entries (20 CWEs, 5 OWASP Top 10:2021 categories) without precomputed Gemini embeddings, so `KnowledgeBaseService` uses 128-dimensional token-hash pseudo-embeddings (`0.6` weight) combined with lexical keyword scoring (`0.4` weight).
 - **Fallback Scope**: `StaticAnalysisFallbackService` uses line-by-line regex rules covering 4 CWE classes (`CWE-89`, `CWE-78`, `CWE-798`, `CWE-327`); multi-line constructs and other CWE classes require the live Gemini engine.
-- **Legacy Directory**: An untracked `backend-python/` directory exists locally outside git tracking (`.gitignore`).
 
 ---
 
@@ -154,8 +157,8 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 * **Frontend**: React 18, TypeScript, Tailwind CSS, Vite, `recharts`, `react-diff-viewer-continued`, `jsPDF`, `JSZip`, Lucide Icons
 * **Backend**: Java 21, Spring Boot 3.2.3, Maven, WebFlux (WebClient), Caffeine Cache
-* **AI Engine**: Google Gemini API (`gemini-3.6-flash` / `gemini-flash-latest`, `gemini-embedding-001`)
-* **RAG Knowledge Base**: Curated 25-entry CWE / OWASP Top 10:2021 vector & lexical knowledge base (`cwe_owasp_knowledge_base.json`)
+* **AI Engine**: Google Gemini API (`gemini-3.6-flash`, falling back to `gemini-flash-latest`)
+* **RAG Retrieval (`KnowledgeBaseService`)**: 128-dimensional token-hash pseudo-embeddings (`0.6` weight) + lexical keyword scoring (`0.4` weight) across a curated 25-entry CWE / OWASP Top 10:2021 knowledge base (`cwe_owasp_knowledge_base.json`). *(An optional `gemini-embedding-001` query path exists in code, but is inactive because `cwe_owasp_knowledge_base.json` stores no precomputed vectors.)*
 
 ### RAG Integration
 
