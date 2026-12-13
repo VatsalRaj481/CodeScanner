@@ -248,7 +248,7 @@ export const App: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center space-x-2">
             <Terminal className="w-3.5 h-3.5 text-slate-500" />
-            <span className="type-caption text-slate-500 font-normal">AI Security Scanner — Production Ready Static &amp; Dynamic Analysis</span>
+            <span className="type-caption text-slate-500 font-normal">AI Security Scanner — Static &amp; AI-Assisted Security Analysis</span>
           </div>
           <div className="flex items-center space-x-2 bg-slate-900/60 px-3 py-1.5 rounded-xl border border-slate-800 select-none">
             {/* Multi-ring ambient pulsing status dot */}
