@@ -1,0 +1,72 @@
+[
+  {
+    "id": "heldout-py-cmdi-run-shell",
+    "name": "Python subprocess.run with shell=True",
+    "language": "python",
+    "code": "import subprocess\ndef list_logs(pattern):\n    return subprocess.run(f\"ls -la /var/log/{pattern}\", shell=True, check=True)",
+    "expected_cwes": ["CWE-78"]
+  },
+  {
+    "id": "heldout-js-cmdi-spawn-shell-true",
+    "name": "Node.js spawn with shell: true",
+    "language": "javascript",
+    "code": "const { spawn } = require('child_process');\nfunction runJob(arg) {\n    return spawn(`worker --target=${arg}`, { shell: true });\n}",
+    "expected_cwes": ["CWE-78"]
+  },
+  {
+    "id": "heldout-java-cmdi-runtime-sh",
+    "name": "Java Runtime.exec invoking /bin/sh -c",
+    "language": "java",
+    "code": "public Process runTask(String arg) throws Exception {\n    return Runtime.getRuntime().exec(new String[]{\"/bin/sh\", \"-c\", \"echo \" + arg});\n}",
+    "expected_cwes": ["CWE-78"]
+  },
+  {
+    "id": "heldout-go-secrets-apikey",
+    "name": "Go Hardcoded Payment API Key",
+    "language": "go",
+    "code": "package config\nconst PaymentApiKey = \"placeholder_gateway_token_99887766\"",
+    "expected_cwes": ["CWE-798"]
+  },
+  {
+    "id": "heldout-ts-secrets-typed",
+    "name": "TypeScript Typed Hardcoded Secret Constant",
+    "language": "typescript",
+    "code": "const AUTH_SECRET: string = \"example_typed_secret_value_123\";",
+    "expected_cwes": ["CWE-798"]
+  },
+  {
+    "id": "heldout-java-crypto-des-ecb",
+    "name": "Java DES/ECB Cipher Usage",
+    "language": "java",
+    "code": "Cipher c = Cipher.getInstance(\"DES/ECB/PKCS5Padding\");",
+    "expected_cwes": ["CWE-327"]
+  },
+  {
+    "id": "heldout-php-sqli-concat",
+    "name": "PHP SQL String Concatenation",
+    "language": "php",
+    "code": "$sql = \"SELECT id, total FROM orders WHERE ref = '\" . $ref . \"'\";\n$stmt = $pdo->query($sql);",
+    "expected_cwes": ["CWE-89"]
+  },
+  {
+    "id": "heldout-safe-crypto-aes-gcm",
+    "name": "Java Safe AES-GCM with SecretKeySpec",
+    "language": "java",
+    "code": "import javax.crypto.Cipher;\nimport javax.crypto.spec.SecretKeySpec;\npublic byte[] seal(byte[] data, byte[] keyBytes) throws Exception {\n    Cipher cipher = Cipher.getInstance(\"AES/GCM/NoPadding\");\n    cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, \"AES\"));\n    return cipher.doFinal(data);\n}",
+    "expected_cwes": []
+  },
+  {
+    "id": "heldout-safe-subprocess-and-hmac",
+    "name": "Python Safe Subprocess Array and HMAC-SHA256",
+    "language": "python",
+    "code": "import subprocess, hmac\ndef check_dir(folder):\n    return subprocess.run([\"ls\", \"-la\", folder], check=True)\ndef sign_msg(payload, secret_key):\n    return hmac.new(secret_key, payload, \"sha256\").hexdigest()",
+    "expected_cwes": []
+  },
+  {
+    "id": "heldout-safe-prose-identifiers",
+    "name": "JavaScript Safe Identifiers Containing Substrings",
+    "language": "javascript",
+    "code": "const description = \"Health ping monitor summary\";\nconst regexMatch = /foo/.exec(description);\nfunction getPasswordHash(user) { return user.passwordHash; }",
+    "expected_cwes": []
+  }
+]

@@ -13,7 +13,10 @@ import org.junit.jupiter.api.Test;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,59 +40,66 @@ class StaticAnalysisFallbackServiceTest {
         public List<String> expectedCwes = new ArrayList<>();
     }
 
-    private List<Fixture> loadFixtures() throws Exception {
+    private List<Fixture> loadFixtures(String resourcePath) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        try (InputStream is = getClass().getResourceAsStream("/rag_accuracy_fixtures.json")) {
-            assertNotNull(is, "rag_accuracy_fixtures.json must be present on classpath");
+        try (InputStream is = getClass().getResourceAsStream(resourcePath)) {
+            assertNotNull(is, resourcePath + " must be present on classpath");
             return mapper.readValue(is, new TypeReference<List<Fixture>>() {});
         }
     }
 
+    private Set<String> extractDetectedCwes(ScanResponse response) {
+        return response.getVulnerabilities().stream()
+                .map(Vulnerability::getCweId)
+                .filter(cwe -> cwe != null && !cwe.trim().isEmpty())
+                .map(cwe -> cwe.toUpperCase().trim())
+                .collect(Collectors.toSet());
+    }
+
     @Test
-    @DisplayName("Verify all 19 fixtures: clean fixtures produce 0 CWE-89 findings, SQLi fixtures produce CWE-89")
+    @DisplayName("Verify all 19 fixtures match expected_cwes with zero false positives on clean fixtures")
     void testAll19RagAccuracyFixtures() throws Exception {
-        List<Fixture> fixtures = loadFixtures();
+        List<Fixture> fixtures = loadFixtures("/rag_accuracy_fixtures.json");
         assertEquals(19, fixtures.size(), "Should have exactly 19 fixtures in rag_accuracy_fixtures.json");
-
-        List<String> cleanFixtureIds = Arrays.asList(
-                "clean-python-safe",
-                "clean-js-safe",
-                "clean-java-safe",
-                "clean-go-safe"
-        );
-
-        List<String> sqlVulnerableFixtureIds = Arrays.asList(
-                "py-sqli-orm-bypass",
-                "js-sqli-knex-raw",
-                "ts-sqli-typeorm",
-                "java-sqli-hibernate",
-                "go-sqli-sprintf"
-        );
 
         for (Fixture fixture : fixtures) {
             ScanResponse response = fallbackService.analyzeCode(fixture.code, fixture.language);
-            boolean hasCwe89 = response.getVulnerabilities().stream()
-                    .anyMatch(v -> "CWE-89".equalsIgnoreCase(v.getCweId()));
+            Set<String> expected = fixture.expectedCwes.stream()
+                    .map(cwe -> cwe.toUpperCase().trim())
+                    .collect(Collectors.toSet());
+            Set<String> detected = extractDetectedCwes(response);
 
-            if (cleanFixtureIds.contains(fixture.id)) {
-                assertFalse(hasCwe89,
-                        "Clean fixture " + fixture.id + " (" + fixture.name + ") must produce zero CWE-89 findings");
+            assertEquals(expected, detected,
+                    "Fixture " + fixture.id + " (" + fixture.name + ") expected " + expected + " but detected " + detected);
+            if (expected.isEmpty()) {
                 assertEquals(0, response.getVulnerabilities().size(),
                         "Clean fixture " + fixture.id + " should have zero total vulnerabilities");
-            } else if (sqlVulnerableFixtureIds.contains(fixture.id)) {
-                assertTrue(hasCwe89,
-                        "SQL-injection-vulnerable fixture " + fixture.id + " (" + fixture.name + ") must produce CWE-89 finding");
-            } else {
-                assertFalse(hasCwe89,
-                        "Fixture " + fixture.id + " without SQL injection must not produce CWE-89 finding");
             }
+        }
+    }
+
+    @Test
+    @DisplayName("Verify held-out fallback fixtures generalize without false positives")
+    void testHeldOutFallbackFixtures() throws Exception {
+        List<Fixture> fixtures = loadFixtures("/held_out_fallback_fixtures.json");
+        assertTrue(fixtures.size() >= 8, "Should have held-out fixtures");
+
+        for (Fixture fixture : fixtures) {
+            ScanResponse response = fallbackService.analyzeCode(fixture.code, fixture.language);
+            Set<String> expected = fixture.expectedCwes.stream()
+                    .map(cwe -> cwe.toUpperCase().trim())
+                    .collect(Collectors.toSet());
+            Set<String> detected = extractDetectedCwes(response);
+
+            assertEquals(expected, detected,
+                    "Held-out fixture " + fixture.id + " (" + fixture.name + ") expected " + expected + " but detected " + detected);
         }
     }
 
     @Test
     @DisplayName("Directly verify each of the 4 clean fixtures produces zero CWE-89 findings")
     void testCleanFixturesZeroCwe89() throws Exception {
-        List<Fixture> fixtures = loadFixtures();
+        List<Fixture> fixtures = loadFixtures("/rag_accuracy_fixtures.json");
         List<String> cleanFixtureIds = Arrays.asList(
                 "clean-python-safe",
                 "clean-js-safe",
@@ -112,7 +122,7 @@ class StaticAnalysisFallbackServiceTest {
     @Test
     @DisplayName("Directly verify all SQL-injection-vulnerable fixtures produce CWE-89 findings")
     void testSqlVulnerableFixturesDetected() throws Exception {
-        List<Fixture> fixtures = loadFixtures();
+        List<Fixture> fixtures = loadFixtures("/rag_accuracy_fixtures.json");
         List<String> sqlVulnerableFixtureIds = Arrays.asList(
                 "py-sqli-orm-bypass",
                 "js-sqli-knex-raw",
