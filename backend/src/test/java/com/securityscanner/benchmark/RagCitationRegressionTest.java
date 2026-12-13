@@ -1,5 +1,6 @@
 package com.securityscanner.benchmark;
 
+import com.securityscanner.config.DotenvConfig;
 import com.securityscanner.dto.ScanResponse;
 import com.securityscanner.dto.Vulnerability;
 import com.securityscanner.service.CodeScannerService;
@@ -15,7 +16,10 @@ import java.io.FileWriter;
 import java.io.PrintWriter;
 import java.util.*;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Tag("live")
 public class RagCitationRegressionTest {
@@ -227,49 +231,67 @@ public class RagCitationRegressionTest {
         }
     }
 
+    private static final long MIN_CALL_SPACING_MS = 13000L;
+
     @Test
     public void runPrecisionRecallBenchmark() {
+        String apiKey = DotenvConfig.getEnv("GEMINI_API_KEY", "");
+        assertFalse(apiKey == null || apiKey.trim().isEmpty() || "your_key_here".equals(apiKey),
+                "GEMINI_API_KEY must be set to run live RagCitationRegressionTest");
+
         EvalMetrics metricsWithRag = new EvalMetrics();
         EvalMetrics metricsNoRag = new EvalMetrics();
+        int geminiRagCalls = 0;
+        int geminiNoRagCalls = 0;
 
         StringBuilder report = new StringBuilder();
-        report.append("========================================================================================\n");
+        report.append("====================================================================================================\n");
         report.append("          AI SECURITY SCANNER: RAG RETRIEVAL BENCHMARK & PRECISION/RECALL REPORT        \n");
-        report.append("========================================================================================\n\n");
-        report.append(String.format("%-12s | %-15s | %-12s | %-12s | %-16s\n",
-                "Language", "Mode", "Findings", "CWE Grounded", "Sources Cited"));
-        report.append("----------------------------------------------------------------------------------------\n");
+        report.append("====================================================================================================\n\n");
+        report.append(String.format("%-12s | %-15s | %-10s | %-12s | %-12s | %-16s\n",
+                "Language", "Mode", "Engine", "Findings", "CWE Grounded", "Sources Cited"));
+        report.append("----------------------------------------------------------------------------------------------------\n");
 
         for (SampleCode sample : samples) {
             // 1. Run with RAG enabled
             CodeScannerService.SingleScanResult resultRag = codeScannerService.analyzeCode(sample.code, sample.language, true);
+            if ("gemini".equals(resultRag.engine)) {
+                geminiRagCalls++;
+            }
             evaluateSample(sample, resultRag.response, metricsWithRag);
             int ragCount = (resultRag.response.getVulnerabilities() != null) ? resultRag.response.getVulnerabilities().size() : 0;
             long ragCited = (resultRag.response.getVulnerabilities() != null)
                     ? resultRag.response.getVulnerabilities().stream().filter(v -> v.getSources() != null && !v.getSources().isEmpty()).count()
                     : 0;
 
+            try { Thread.sleep(MIN_CALL_SPACING_MS); } catch (InterruptedException ignored) {}
+
             // 2. Run with RAG disabled
             CodeScannerService.SingleScanResult resultNoRag = codeScannerService.analyzeCode(sample.code, sample.language, false);
+            if ("gemini".equals(resultNoRag.engine)) {
+                geminiNoRagCalls++;
+            }
             evaluateSample(sample, resultNoRag.response, metricsNoRag);
             int noRagCount = (resultNoRag.response.getVulnerabilities() != null) ? resultNoRag.response.getVulnerabilities().size() : 0;
             long noRagCited = (resultNoRag.response.getVulnerabilities() != null)
                     ? resultNoRag.response.getVulnerabilities().stream().filter(v -> v.getSources() != null && !v.getSources().isEmpty()).count()
                     : 0;
 
-            report.append(String.format("%-12s | %-15s | %-12d | %-12d | %-16d\n",
-                    sample.language, "useRag=TRUE", ragCount, ragCount, ragCited));
-            report.append(String.format("%-12s | %-15s | %-12d | %-12d | %-16d\n",
-                    sample.language, "useRag=FALSE", noRagCount, noRagCount, noRagCited));
-            report.append("----------------------------------------------------------------------------------------\n");
+            try { Thread.sleep(MIN_CALL_SPACING_MS); } catch (InterruptedException ignored) {}
+
+            report.append(String.format("%-12s | %-15s | %-10s | %-12d | %-12d | %-16d\n",
+                    sample.language, "useRag=TRUE", resultRag.engine, ragCount, ragCount, ragCited));
+            report.append(String.format("%-12s | %-15s | %-10s | %-12d | %-12d | %-16d\n",
+                    sample.language, "useRag=FALSE", resultNoRag.engine, noRagCount, noRagCount, noRagCited));
+            report.append("----------------------------------------------------------------------------------------------------\n");
         }
 
-        report.append("\n================================ SUMMARY BENCHMARK COMPARISON ==========================\n");
-        report.append(String.format("Mode: useRag = TRUE  -> Precision: %.2f%% | Recall: %.2f%% | Grounded Citation Rate: %.2f%%\n",
-                metricsWithRag.getPrecision() * 100, metricsWithRag.getRecall() * 100, metricsWithRag.getCitationRate() * 100));
-        report.append(String.format("Mode: useRag = FALSE -> Precision: %.2f%% | Recall: %.2f%% | Grounded Citation Rate: %.2f%%\n",
-                metricsNoRag.getPrecision() * 100, metricsNoRag.getRecall() * 100, metricsNoRag.getCitationRate() * 100));
-        report.append("========================================================================================\n");
+        report.append("\n================================ SUMMARY BENCHMARK COMPARISON ======================================\n");
+        report.append(String.format("Mode: useRag = TRUE  -> Gemini Calls: %d/%d | Precision: %.2f%% | Recall: %.2f%% | Grounded Citation Rate: %.2f%%\n",
+                geminiRagCalls, samples.size(), metricsWithRag.getPrecision() * 100, metricsWithRag.getRecall() * 100, metricsWithRag.getCitationRate() * 100));
+        report.append(String.format("Mode: useRag = FALSE -> Gemini Calls: %d/%d | Precision: %.2f%% | Recall: %.2f%% | Grounded Citation Rate: %.2f%%\n",
+                geminiNoRagCalls, samples.size(), metricsNoRag.getPrecision() * 100, metricsNoRag.getRecall() * 100, metricsNoRag.getCitationRate() * 100));
+        report.append("====================================================================================================\n");
 
         System.out.println(report.toString());
 
@@ -284,6 +306,14 @@ public class RagCitationRegressionTest {
         }
 
         assertNotNull(report.toString());
+        assertEquals(samples.size(), geminiRagCalls,
+                "All useRag=TRUE samples must be evaluated by live Gemini (not fallback)");
+        assertEquals(samples.size(), geminiNoRagCalls,
+                "All useRag=FALSE samples must be evaluated by live Gemini (not fallback)");
+        assertTrue(metricsWithRag.citedFindings > 0,
+                "RAG-enabled live findings must include grounded knowledge base citations");
+        assertTrue(metricsWithRag.getCitationRate() > metricsNoRag.getCitationRate(),
+                "RAG-enabled citation rate should exceed non-RAG baseline");
     }
 
     public static void main(String[] args) {
