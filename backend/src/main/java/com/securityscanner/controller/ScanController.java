@@ -54,8 +54,9 @@ public class ScanController {
             logger.logScanEvent("single_scan", durationMs, result.engine, findingCount, result.cached);
             return ResponseEntity.ok(result.response);
         } catch (Exception e) {
+            System.err.println("Error in /api/scan: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ErrorResponse("Internal scanning error: " + e.getMessage()));
+                    .body(new ErrorResponse("Internal scanning error."));
         }
     }
 
@@ -77,8 +78,9 @@ public class ScanController {
             logger.logScanEvent("batch_scan", durationMs, result.engine, findingCount, result.cached);
             return ResponseEntity.ok(result.response);
         } catch (Exception e) {
+            System.err.println("Error in /api/scan-batch: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ErrorResponse("Batch scanning error: " + e.getMessage()));
+                    .body(new ErrorResponse("Batch scanning error."));
         }
     }
 }

@@ -39,7 +39,9 @@ public class DotenvConfig {
             if (val != null && !val.isEmpty()) {
                 return val;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            System.err.println("Dotenv lookup warning for key '" + key + "': " + e.getMessage());
+        }
         return defaultValue;
     }
 }
