@@ -71,6 +71,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <excludedGroups>live</excludedGroups>
                     <!-- Allow up to 40 minutes (2400 seconds) for benchmark tests with 13s call spacing and API retries -->
                     <forkedProcessTimeoutInSeconds>2400</forkedProcessTimeoutInSeconds>
                     <argLine>-Djava.net.preferIPv4Stack=true</argLine>
