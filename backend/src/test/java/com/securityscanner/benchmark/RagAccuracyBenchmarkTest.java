@@ -13,6 +13,7 @@ import com.securityscanner.service.GeminiScannerService;
 import com.securityscanner.service.KnowledgeBaseService;
 import com.securityscanner.service.StaticAnalysisFallbackService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -26,6 +27,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Tag("live")
 public class RagAccuracyBenchmarkTest {
 
     static {

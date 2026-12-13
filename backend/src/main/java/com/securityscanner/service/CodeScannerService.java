@@ -67,10 +67,6 @@ public class CodeScannerService {
                 .build();
     }
 
-    public String computeCodeHash(String code, String language) {
-        return computeCodeHash(code, language, true);
-    }
-
     public String computeCodeHash(String code, String language, boolean useRag) {
         try {
             String input = ((language != null ? language : "auto") + ":" +
@@ -87,10 +83,6 @@ public class CodeScannerService {
         } catch (Exception e) {
             return String.valueOf(Objects.hash(code, language, useRag));
         }
-    }
-
-    public SingleScanResult analyzeCode(String code, String language) {
-        return analyzeCode(code, language, true, null);
     }
 
     public SingleScanResult analyzeCode(String code, String language, boolean useRag) {
@@ -131,10 +123,6 @@ public class CodeScannerService {
             // Do not cache transient Gemini failures so subsequent scans can recover.
             return new SingleScanResult(res, "fallback", false);
         }
-    }
-
-    public SingleScanResult analyzeBatch(List<FileItem> files) {
-        return analyzeBatch(files, true);
     }
 
     public SingleScanResult analyzeBatch(List<FileItem> files, boolean useRag) {

@@ -7,6 +7,7 @@ import com.securityscanner.service.GeminiScannerService;
 import com.securityscanner.service.KnowledgeBaseService;
 import com.securityscanner.service.StaticAnalysisFallbackService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -16,6 +17,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@Tag("live")
 public class RagCitationRegressionTest {
 
     private CodeScannerService codeScannerService;
