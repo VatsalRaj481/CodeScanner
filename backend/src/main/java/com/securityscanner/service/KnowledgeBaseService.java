@@ -20,6 +20,7 @@ public class KnowledgeBaseService {
     private final ObjectMapper objectMapper;
     private final List<KnowledgeBaseEntry> knowledgeBase = new ArrayList<>();
     private final Map<String, List<Double>> entryEmbeddings = new HashMap<>();
+    private volatile boolean hasPrecomputedEmbeddings = false;
 
     public KnowledgeBaseService() {
         this.webClient = WebClient.builder().build();
@@ -49,9 +50,11 @@ public class KnowledgeBaseService {
             List<KnowledgeBaseEntry> entries = objectMapper.readValue(is, new TypeReference<List<KnowledgeBaseEntry>>() {});
             knowledgeBase.addAll(entries);
 
+            boolean anyPrecomputed = false;
             for (KnowledgeBaseEntry entry : knowledgeBase) {
                 if (entry.getEmbedding() != null && !entry.getEmbedding().isEmpty()) {
                     entryEmbeddings.put(entry.getId(), entry.getEmbedding());
+                    anyPrecomputed = true;
                 } else {
                     // Generate pseudo-vector representation based on n-gram token hashing
                     List<Double> pseudoVec = computePseudoEmbedding(entry.toSearchableText());
@@ -59,6 +62,7 @@ public class KnowledgeBaseService {
                     entryEmbeddings.put(entry.getId(), pseudoVec);
                 }
             }
+            this.hasPrecomputedEmbeddings = anyPrecomputed;
             System.out.println("KnowledgeBaseService: Loaded " + knowledgeBase.size() + " CWE/OWASP reference entries.");
         } catch (Exception e) {
             System.err.println("Failed to load knowledge base: " + e.getMessage());
@@ -92,12 +96,16 @@ public class KnowledgeBaseService {
         }
 
         List<Double> queryEmbedding = null;
-        if (apiKey != null && !apiKey.isEmpty() && !"your_key_here".equals(apiKey)) {
+        if (hasPrecomputedEmbeddings && apiKey != null && !apiKey.isEmpty() && !"your_key_here".equals(apiKey)) {
             try {
                 queryEmbedding = fetchGeminiEmbedding(code, apiKey);
             } catch (Exception e) {
-                System.err.println("Gemini " + getEmbeddingModel() + " call failed, falling back to lexical similarity: " + e.getMessage());
+                System.err.println("Gemini " + getEmbeddingModel() + " call failed, falling back to local vector/lexical similarity: " + e.getMessage());
             }
+        }
+        if (queryEmbedding == null) {
+            // Keep query and document vectors in the same 128-dim pseudo-embedding space
+            queryEmbedding = computePseudoEmbedding(code);
         }
 
         int limit = (topK > 0) ? topK : 4;
@@ -180,15 +188,14 @@ public class KnowledgeBaseService {
     }
 
     public double cosineSimilarity(List<Double> v1, List<Double> v2) {
-        if (v1 == null || v2 == null || v1.isEmpty() || v2.isEmpty()) {
+        if (v1 == null || v2 == null || v1.isEmpty() || v2.isEmpty() || v1.size() != v2.size()) {
             return 0.0;
         }
-        int minSize = Math.min(v1.size(), v2.size());
         double dot = 0.0;
         double normA = 0.0;
         double normB = 0.0;
 
-        for (int i = 0; i < minSize; i++) {
+        for (int i = 0; i < v1.size(); i++) {
             double a = v1.get(i);
             double b = v2.get(i);
             dot += a * b;
@@ -221,6 +228,8 @@ public class KnowledgeBaseService {
 
         if (entryId.contains("78") || title.contains("os command") || desc.contains("os command")) {
             if (lowerCode.contains("os.system") || lowerCode.contains("exec(") || lowerCode.contains("exec `") ||
+                lowerCode.contains("execsync") || lowerCode.contains("popen") || lowerCode.contains("shell=true") ||
+                lowerCode.contains("processbuilder") || lowerCode.contains("/bin/sh") ||
                 lowerCode.contains("system(") || lowerCode.contains("exec.command") || lowerCode.contains("xp_cmdshell") ||
                 lowerCode.contains("ping") || lowerCode.contains("runtime.getruntime")) {
                 score += 1.0;
@@ -229,14 +238,16 @@ public class KnowledgeBaseService {
 
         if (entryId.contains("798") || title.contains("hard-coded") || desc.contains("credentials")) {
             if (lowerCode.contains("db_pass") || lowerCode.contains("secret") || lowerCode.contains("admin123") ||
-                lowerCode.contains("jwt_secret") || lowerCode.contains("password")) {
+                lowerCode.contains("jwt_secret") || lowerCode.contains("password") ||
+                lowerCode.contains("api_key") || lowerCode.contains("private_key") || lowerCode.contains("access_key")) {
                 score += 1.0;
             }
         }
 
         if (entryId.contains("327") || title.contains("cryptographic") || desc.contains("broken")) {
             if (lowerCode.contains("md5") || lowerCode.contains("sha1") || lowerCode.contains("md5sum") ||
-                lowerCode.contains("messagedigest") || lowerCode.contains("hashlib")) {
+                lowerCode.contains("des-ecb") || lowerCode.contains("arcfour") || lowerCode.contains("rc4") ||
+                lowerCode.contains("createcipheriv") || lowerCode.contains("messagedigest") || lowerCode.contains("hashlib")) {
                 score += 1.0;
             }
         }
