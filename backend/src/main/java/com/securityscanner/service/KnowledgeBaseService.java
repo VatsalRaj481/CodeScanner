@@ -11,10 +11,18 @@ import org.springframework.web.reactive.function.client.WebClient;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class KnowledgeBaseService {
+
+    private static final Pattern CREDENTIAL_ASSIGNMENT_HINT = Pattern.compile(
+            "(?:['\"]?(?:[a-zA-Z0-9_]*(?:PASS(?:WORD|WD)?|SECRET|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|AUTH_?TOKEN|SIGNING_?KEY)|pass|pwd|passwd)['\"]?)\\s*(?::\\s*[a-zA-Z0-9_<>\\[\\]|]+\\s*=|:=?|=)\\s*(?:\"[^\"\\r\\n]{3,}\"|'[^'\\r\\n]{3,}')|-----BEGIN\\s+(?:[A-Z0-9]+\\s+)*PRIVATE KEY-----",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final double MIN_RETRIEVAL_SCORE = 0.05;
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
@@ -123,10 +131,16 @@ public class KnowledgeBaseService {
 
         scored.sort((a, b) -> Double.compare(b.score, a.score));
 
-        return scored.stream()
+        List<KnowledgeBaseEntry> relevant = scored.stream()
+                .filter(s -> s.score >= MIN_RETRIEVAL_SCORE)
                 .limit(limit)
                 .map(s -> s.entry)
                 .collect(Collectors.toList());
+
+        if (relevant.isEmpty() && !scored.isEmpty()) {
+            return Collections.singletonList(scored.get(0).entry);
+        }
+        return relevant;
     }
 
     public List<Double> fetchGeminiEmbedding(String text, String apiKey) throws Exception {
@@ -213,61 +227,75 @@ public class KnowledgeBaseService {
         if (code == null || entry == null) return 0.0;
         String lowerCode = code.toLowerCase();
         String entryId = (entry.getId() != null) ? entry.getId().toLowerCase() : "";
-        String title = (entry.getTitle() != null) ? entry.getTitle().toLowerCase() : "";
-        String desc = (entry.getDescription() != null) ? entry.getDescription().toLowerCase() : "";
 
         double score = 0.0;
 
-        // Specific security keywords check
-        if (entryId.contains("89") || title.contains("sql") || desc.contains("sql")) {
-            if (lowerCode.contains("select") || lowerCode.contains("insert") || lowerCode.contains("from") ||
-                lowerCode.contains("where") || lowerCode.contains("query") || lowerCode.contains("execute")) {
-                score += 1.0;
-            }
-        }
-
-        if (entryId.contains("78") || title.contains("os command") || desc.contains("os command")) {
-            if (lowerCode.contains("os.system") || lowerCode.contains("exec(") || lowerCode.contains("exec `") ||
-                lowerCode.contains("execsync") || lowerCode.contains("popen") || lowerCode.contains("shell=true") ||
+        boolean hasSqlHints = (lowerCode.contains("select") || lowerCode.contains("insert") ||
+                lowerCode.contains("update") || lowerCode.contains("delete") || lowerCode.contains("from"))
+                && (lowerCode.contains("where") || lowerCode.contains("query") || lowerCode.contains("execute"));
+        boolean hasCmdHints = lowerCode.contains("os.system") || lowerCode.contains("exec(") || lowerCode.contains("exec `") ||
+                lowerCode.contains("execsync") || lowerCode.contains("spawn(") || lowerCode.contains("popen") ||
+                lowerCode.contains("shell=true") || lowerCode.contains("shell:") ||
                 lowerCode.contains("processbuilder") || lowerCode.contains("/bin/sh") ||
                 lowerCode.contains("system(") || lowerCode.contains("exec.command") || lowerCode.contains("xp_cmdshell") ||
-                lowerCode.contains("ping") || lowerCode.contains("runtime.getruntime")) {
-                score += 1.0;
-            }
+                lowerCode.contains("runtime.getruntime");
+
+        if ("cwe-89".equals(entryId) && hasSqlHints) {
+            score += 1.0;
+        }
+        if ("owasp-a03".equals(entryId) && (hasSqlHints || hasCmdHints)) {
+            score += 0.6;
         }
 
-        if (entryId.contains("798") || title.contains("hard-coded") || desc.contains("credentials")) {
-            if (lowerCode.contains("db_pass") || lowerCode.contains("secret") || lowerCode.contains("admin123") ||
-                lowerCode.contains("jwt_secret") || lowerCode.contains("password") ||
-                lowerCode.contains("api_key") || lowerCode.contains("private_key") || lowerCode.contains("access_key")) {
-                score += 1.0;
-            }
+        if ("cwe-78".equals(entryId) && hasCmdHints) {
+            score += 1.0;
         }
 
-        if (entryId.contains("327") || title.contains("cryptographic") || desc.contains("broken")) {
-            if (lowerCode.contains("md5") || lowerCode.contains("sha1") || lowerCode.contains("md5sum") ||
-                lowerCode.contains("des-ecb") || lowerCode.contains("arcfour") || lowerCode.contains("rc4") ||
-                lowerCode.contains("createcipheriv") || lowerCode.contains("messagedigest") || lowerCode.contains("hashlib")) {
-                score += 1.0;
-            }
+        if ("cwe-798".equals(entryId) && CREDENTIAL_ASSIGNMENT_HINT.matcher(code).find()) {
+            score += 1.0;
         }
 
-        if (entryId.contains("79") || title.contains("cross-site scripting") || title.contains("xss")) {
-            if (lowerCode.contains("<script") || lowerCode.contains("innerhtml") || lowerCode.contains("document.write")) {
-                score += 1.0;
-            }
+        boolean hasWeakCrypto = lowerCode.contains("md5") || lowerCode.contains("sha1") || lowerCode.contains("md5sum") ||
+                lowerCode.contains("des-ecb") || lowerCode.contains("des/") || lowerCode.contains("arcfour") ||
+                lowerCode.contains("rc4") || lowerCode.contains("createcipheriv");
+        if ("cwe-327".equals(entryId) && hasWeakCrypto) {
+            score += 1.0;
+        }
+        if ("owasp-a02".equals(entryId) && (hasWeakCrypto || lowerCode.contains("cipher") || lowerCode.contains("encrypt") || lowerCode.contains("hashlib"))) {
+            score += hasWeakCrypto ? 0.35 : 0.6;
         }
 
-        if (entryId.contains("22") || title.contains("path traversal")) {
-            if (lowerCode.contains("../") || lowerCode.contains("..\\") || lowerCode.contains("filepath") || lowerCode.contains("filename")) {
-                score += 0.8;
-            }
+        if ("cwe-79".equals(entryId) && (lowerCode.contains("<script") || lowerCode.contains("innerhtml") ||
+                lowerCode.contains("document.write") || lowerCode.contains("dangerouslysetinnerhtml"))) {
+            score += 1.0;
         }
 
-        if (entryId.contains("94") || title.contains("code injection")) {
-            if (lowerCode.contains("eval(") || lowerCode.contains("function(")) {
-                score += 1.0;
-            }
+        if ("cwe-22".equals(entryId) && (lowerCode.contains("../") || lowerCode.contains("..\\") ||
+                lowerCode.contains("path.join") || lowerCode.contains("paths.get"))) {
+            score += 0.8;
+        }
+
+        if ("cwe-94".equals(entryId) && (lowerCode.contains("eval(") || lowerCode.contains("new function(") ||
+                lowerCode.contains("scriptengine"))) {
+            score += 1.0;
+        }
+
+        if ("cwe-502".equals(entryId) && (lowerCode.contains("objectinputstream") || lowerCode.contains("readobject") ||
+                lowerCode.contains("pickle.loads") || lowerCode.contains("yaml.load") || lowerCode.contains("unserialize("))) {
+            score += 1.0;
+        }
+
+        if ("cwe-918".equals(entryId) && (lowerCode.contains("requests.get") || lowerCode.contains("urllib") ||
+                lowerCode.contains("resttemplate") || lowerCode.contains("webclient"))) {
+            score += 0.8;
+        }
+
+        if ("cwe-319".equals(entryId) && lowerCode.contains("http://")) {
+            score += 0.7;
+        }
+
+        if ("cwe-276".equals(entryId) && (lowerCode.contains("0777") || lowerCode.contains("chmod"))) {
+            score += 0.8;
         }
 
         return Math.min(1.0, score);
@@ -280,17 +308,17 @@ public class KnowledgeBaseService {
             return Arrays.stream(vec).boxed().collect(Collectors.toList());
         }
 
-        String[] tokens = text.toLowerCase().split("[^a-zA-Z0-9_#@-]+");
+        String normalized = text.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
+        String[] tokens = normalized.toLowerCase().split("[^a-zA-Z0-9#@-]+");
         for (String token : tokens) {
             if (token.isEmpty()) continue;
-            int hash = Math.abs(token.hashCode());
-            int idx = hash % dimensions;
+            int idx = (token.hashCode() & 0x7fffffff) % dimensions;
             vec[idx] += 1.0;
 
             // Bigrams
             if (token.length() > 3) {
-                int hash2 = Math.abs((token + "_ext").hashCode());
-                vec[hash2 % dimensions] += 0.5;
+                int idx2 = ((token + "_ext").hashCode() & 0x7fffffff) % dimensions;
+                vec[idx2] += 0.5;
             }
         }
 

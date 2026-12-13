@@ -89,14 +89,16 @@ class KnowledgeBaseServiceTest {
     @Test
     void testRetrieveWeakCryptoAndSecretsContextOffline() {
         List<KnowledgeBaseEntry> cryptoResults = knowledgeBaseService.retrieveContext(
-                "Cipher cipher = Cipher.getInstance(\"ARCFOUR\");", 3, null);
-        assertTrue(cryptoResults.stream().anyMatch(e -> "CWE-327".equalsIgnoreCase(e.getCweId())),
-                "Top results should include CWE-327 for broken cipher usage");
+                "Cipher cipher = Cipher.getInstance(\"ARCFOUR\"); new SecretKeySpec(keyBytes, \"ARCFOUR\");", 3, null);
+        assertFalse(cryptoResults.isEmpty());
+        assertEquals("CWE-327", cryptoResults.get(0).getCweId(),
+                "Top-1 result should be CWE-327 for broken cipher usage without CWE-798 false boost");
 
         List<KnowledgeBaseEntry> secretResults = knowledgeBaseService.retrieveContext(
-                "public static final String MASTER_API_KEY = \"mock\";", 3, null);
-        assertTrue(secretResults.stream().anyMatch(e -> "CWE-798".equalsIgnoreCase(e.getCweId())),
-                "Top results should include CWE-798 for hardcoded API key");
+                "public static final String MASTER_API_KEY = \"mock_value_123\";", 3, null);
+        assertFalse(secretResults.isEmpty());
+        assertEquals("CWE-798", secretResults.get(0).getCweId(),
+                "Top-1 result should be CWE-798 for hardcoded API key");
     }
 
     @Test
