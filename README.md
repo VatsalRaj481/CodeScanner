@@ -267,7 +267,7 @@ mvn test -Dgroups=!live
 
 Run the live Gemini API tests (requires `GEMINI_API_KEY` and consumes API quota; up to 2400s timeout):
 ```bash
-mvn test -Dgroups=live
+mvn test -Dsurefire.excludedGroups=none -Dgroups=live
 ```
 
 ### CI/CD Pipeline (GitHub Actions)
