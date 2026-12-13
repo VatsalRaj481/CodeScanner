@@ -143,7 +143,7 @@ $$\text{Risk Level} = \max(\text{File Risk Levels}) \quad \text{where } \text{CR
 
 ## ⚠️ Known Issues & Limitations
 
-- **Live Gemini Benchmark Incomplete & Zero Measured RAG Lift**: The live `RagAccuracyBenchmarkTest` was **not run** in the current audit. An earlier partial run completed only **6 of 19** fixtures before daily Gemini quota exhaustion (0 clean fixtures and 0 `CWE-798` fixtures evaluated), measuring **50.00% recall** and **66.67% F1** both with and without RAG (0 measured lift).
+- **Live Gemini Benchmark Incomplete & Unverified RAG Lift**: On the free-tier `20`-call budget, `RagAccuracyBenchmarkTest` completed only **2 of 19** fixtures across both modes (`py-sqli-orm-bypass`, `java-secrets-rsa`) due to `30s` read timeouts on `gemini-3.6-flash` and `503 Service Unavailable` responses on `gemini-flash-latest` retries (`17` fixtures incomplete; `0` clean fixtures evaluated). Live RAG lift over non-RAG remains unverified.
 - **Knowledge Base Embeddings**: `cwe_owasp_knowledge_base.json` stores 25 reference entries (20 CWEs, 5 OWASP Top 10:2021 categories) without precomputed Gemini embeddings, so `KnowledgeBaseService` uses 128-dimensional token-hash pseudo-embeddings (`0.6` weight) combined with lexical keyword scoring (`0.4` weight).
 - **Fallback Scope**: `StaticAnalysisFallbackService` uses line-by-line regex rules covering 4 CWE classes (`CWE-89`, `CWE-78`, `CWE-798`, `CWE-327`); multi-line constructs and other CWE classes require the live Gemini engine.
 - **Legacy Directory**: An untracked `backend-python/` directory exists locally outside git tracking (`.gitignore`).
@@ -163,8 +163,9 @@ When `use_rag = true`, retrieved CWE / OWASP entries from `KnowledgeBaseService`
 
 #### Live & Offline Benchmark Status
 
-- **Live Gemini Accuracy Benchmark (`RagAccuracyBenchmarkTest`)**: **not run** in this audit (requires `GEMINI_API_KEY` or `GEMINI_BENCHMARK_API_KEY`; paced at `>= 13s` between calls with a `20`-call budget). In a prior partial run recorded before quota exhaustion (`6 / 19` fixtures completed: `py-sqli-orm-bypass`, `py-crypto-sha1-signatures`, `js-sqli-knex-raw`, `js-cmdi-spawn-shell`, `java-sqli-hibernate`, `go-sqli-sprintf`), both `useRag = TRUE` and `useRag = FALSE` scored `3 TP, 0 FP, 3 FN` (`100.00%` precision, `50.00%` recall, `66.67%` F1), with `0/0` clean fixtures evaluated.
+- **Live Gemini Accuracy Benchmark (`RagAccuracyBenchmarkTest`)**: Ran against the live Gemini API with a `20`-call budget (`>= 13s` spacing; `11 min 35 sec`). Completed **2 / 19** fixtures (`py-sqli-orm-bypass`, `java-secrets-rsa`) before `30s` timeouts on `gemini-3.6-flash` and `503` retries on `gemini-flash-latest` exhausted the 20-call budget (`17` incomplete; `0/0` clean fixtures evaluated → `N/A (0/0)`). On those 2 fixtures, both `useRag = TRUE` and `useRag = FALSE` scored `2 TP, 0 FP, 0 FN` (`100.00%` precision, `100.00%` recall, `100.00%` F1); sample size is too small to establish RAG lift.
 - **Live Citation Regression (`RagCitationRegressionTest` / `RagBenchmarkTest`)**: **not run** in this audit (requires `GEMINI_API_KEY`; otherwise falls back to `StaticAnalysisFallbackService`).
+- **Offline Knowledge Base Retrieval (`KnowledgeBaseService`)**: `Recall@1 = 15/15` (`Recall@4 = 15/15`) across the 15 vulnerable fixtures in `rag_accuracy_fixtures.json` using 128-dim token-hash vectors and lexical scoring.
 - **Offline Static Fallback Evaluation (`StaticAnalysisFallbackServiceTest`)**: Verified in this audit across all **19** fixtures in `backend/src/test/resources/rag_accuracy_fixtures.json` (**100.00% precision** `15/15`, **100.00% recall** `15/15`, **4/4** clean fixtures with 0 false positives) and **10** held-out fixtures in `backend/src/test/resources/held_out_fallback_fixtures.json` (**10/10** passing).
 
 ---
@@ -256,13 +257,13 @@ The Java backend uses **JUnit 5 (JUnit Jupiter)** via `spring-boot-starter-test`
   - `RagAccuracyBenchmarkTest` — evaluates `CodeScannerService` with `useRag = true` vs. `false` against `rag_accuracy_fixtures.json`.
   - `RagCitationRegressionTest` (and `RagBenchmarkTest`) — exercises `CodeScannerService` on 8 multi-language samples with and without RAG.
 
-Run the offline unit tests from `backend/`:
+Run the offline unit tests from `backend/` (`pom.xml` excludes `@Tag("live")` by default via `surefire.excludedGroups=live`):
+```bash
+mvn test
+```
+Or target the offline test classes explicitly:
 ```bash
 mvn test -Dtest=KnowledgeBaseServiceTest,StaticAnalysisFallbackServiceTest
-```
-Or exclude the `@Tag("live")` group:
-```bash
-mvn test -Dgroups=!live
 ```
 
 Run the live Gemini API tests (requires `GEMINI_API_KEY` and consumes API quota; up to 2400s timeout):
